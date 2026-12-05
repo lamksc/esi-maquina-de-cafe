@@ -1,0 +1,10 @@
+# API
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+sqlmodel==0.0.50
+
+# Testes e qualidade
+pytest==9.2.0
+pytest-cov==7.1.0
+httpx2==2.18.0
+ruff==0.17.6
