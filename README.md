@@ -14,28 +14,27 @@ O enunciado completo está em [enunciado.md](enunciado.md).
 
 ## Como rodar
 
-Requer Python 3.12. Comandos para o PowerShell (Windows), a partir da pasta do repositório:
+Requer Python 3.12 ou mais novo. Na pasta do repositório:
 
 ```powershell
-py -3.12 -m venv .venv                 # cria o ambiente virtual (só na primeira vez)
-.\.venv\Scripts\Activate.ps1           # ativa o ambiente
-pip install -r requirements.txt        # instala as dependências
-uvicorn app.main:app --reload          # sobe a API em http://localhost:8000
+py dev.py
 ```
 
-A documentação Swagger fica em http://localhost:8000/docs.
+A API sobe em http://localhost:8000 e a documentação Swagger fica em http://localhost:8000/docs. Para parar, `Ctrl+C`.
 
-No Linux ou macOS, use `python3 -m venv .venv` e `source .venv/bin/activate`.
+Na primeira vez, o script cria o ambiente virtual (`.venv`) e instala as dependências do `requirements.txt`. Depois, só reinstala quando o `requirements.txt` mudar. Não é preciso ativar o ambiente virtual.
+
+No Linux ou macOS, troque `py` por `python3` em todos os comandos.
 
 ## Como testar
 
-Com o ambiente ativado:
-
 ```powershell
-pytest                                  # roda os testes
-pytest --cov=app --cov-report=term      # testes com relatório de cobertura
-ruff check .                            # análise estática (lint)
+py dev.py test      # roda os testes
+py dev.py cov       # testes com relatório de cobertura
+py dev.py lint      # análise estática (ruff)
 ```
+
+Argumentos extras vão direto para a ferramenta. Por exemplo, `py dev.py test -k credito` roda só os testes com "credito" no nome.
 
 ## Padrão de commit
 
