@@ -1,6 +1,17 @@
 # esi-maquina-de-cafe
 Trabalho Prático em Grupo: API REST de uma máquina de café
 
+O enunciado completo está em [enunciado.md](enunciado.md).
+
+## Integrantes
+
+| Nome | NUSP |
+|------|------|
+| Henrique Lam Ka Shing Chen | 15459121 |
+| Arthur | _a preencher_ |
+| Luis | _a preencher_ |
+| Marcos | _a preencher_ |
+
 ## Padrão de commit
 
 Commits pequenos, um por parte lógica da mudança, em vez de um commit grande com tudo junto.
