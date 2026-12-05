@@ -20,7 +20,7 @@ Requer Python 3.12 ou mais novo. Na pasta do repositório:
 py dev.py
 ```
 
-A API sobe em http://localhost:8000 e a documentação Swagger fica em http://localhost:8000/docs. Para parar, `Ctrl+C`.
+A API sobe em http://localhost:8000, que redireciona para a documentação Swagger em http://localhost:8000/docs. Pelo Swagger dá para testar todos os endpoints no navegador. Para parar, `Ctrl+C`.
 
 Na primeira vez, o script cria o ambiente virtual (`.venv`) e instala as dependências do `requirements.txt`. Depois, só reinstala quando o `requirements.txt` mudar. Não é preciso ativar o ambiente virtual.
 
