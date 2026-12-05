@@ -12,6 +12,31 @@ O enunciado completo está em [enunciado.md](enunciado.md).
 | Luis | _a preencher_ |
 | Marcos | _a preencher_ |
 
+## Como rodar
+
+Requer Python 3.12. Comandos para o PowerShell (Windows), a partir da pasta do repositório:
+
+```powershell
+py -3.12 -m venv .venv                 # cria o ambiente virtual (só na primeira vez)
+.\.venv\Scripts\Activate.ps1           # ativa o ambiente
+pip install -r requirements.txt        # instala as dependências
+uvicorn app.main:app --reload          # sobe a API em http://localhost:8000
+```
+
+A documentação Swagger fica em http://localhost:8000/docs.
+
+No Linux ou macOS, use `python3 -m venv .venv` e `source .venv/bin/activate`.
+
+## Como testar
+
+Com o ambiente ativado:
+
+```powershell
+pytest                                  # roda os testes
+pytest --cov=app --cov-report=term      # testes com relatório de cobertura
+ruff check .                            # análise estática (lint)
+```
+
 ## Padrão de commit
 
 Commits pequenos, um por parte lógica da mudança, em vez de um commit grande com tudo junto.
