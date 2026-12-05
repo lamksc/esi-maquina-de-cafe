@@ -1,0 +1,21 @@
+# Ambiente virtual
+.venv/
+
+# Python
+__pycache__/
+*.pyc
+
+# Banco SQLite local (cada integrante tem o seu)
+*.db
+
+# Testes e cobertura
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# Lint
+.ruff_cache/
+
+# Variáveis de ambiente (usuário e senha do operador)
+.env
