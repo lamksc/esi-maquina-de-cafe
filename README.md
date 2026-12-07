@@ -26,6 +26,32 @@ Na primeira vez, o script cria o ambiente virtual (`.venv`) e instala as depend�
 
 No Linux ou macOS, troque `py` por `python3` em todos os comandos.
 
+### Banco de dados
+
+Ao subir pela primeira vez, a API cria o arquivo `maquina.db` (SQLite, fora do Git) com os dados iniciais: o cardápio, os reservatórios cheios e a máquina PRONTA. Religar a API não apaga nada: os dados iniciais só entram nas tabelas vazias. Para começar do zero, pare a API e apague o `maquina.db`.
+
+Para ver o conteúdo das tabelas no terminal:
+
+```powershell
+py dev.py db                # todas as tabelas
+py dev.py db produto pedido # só as tabelas pedidas
+```
+
+### Variáveis de ambiente
+
+| Variável | Para quê | Padrão |
+|----------|----------|--------|
+| `OPERADOR_USUARIO` | usuário do operador (RN11) | `admin` |
+| `OPERADOR_SENHA` | senha do operador (RN11) | `admin` |
+| `DATABASE_URL` | endereço do banco | `sqlite:///maquina.db` |
+
+Os padrões existem só para facilitar rodar o projeto localmente. Em produção, defina `OPERADOR_USUARIO` e `OPERADOR_SENHA` no servidor, nunca no código. No PowerShell, para a sessão atual do terminal:
+
+```powershell
+$env:OPERADOR_SENHA = "uma-senha-forte"
+py dev.py
+```
+
 ## Como testar
 
 ```powershell
@@ -33,6 +59,8 @@ py dev.py test      # roda os testes
 py dev.py cov       # testes com relatório de cobertura
 py dev.py lint      # análise estática (ruff)
 ```
+
+Os testes nunca usam o `maquina.db`: cada teste recebe um banco novo em memória e um relógio falso (veja `tests/conftest.py`).
 
 Argumentos extras vão direto para a ferramenta. Por exemplo, `py dev.py test -k credito` roda só os testes com "credito" no nome.
 
