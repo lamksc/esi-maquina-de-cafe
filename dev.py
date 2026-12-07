@@ -5,6 +5,7 @@ Uso:
     py dev.py test      roda os testes
     py dev.py cov       roda os testes com relatório de cobertura
     py dev.py lint      roda a análise estática (ruff)
+    py dev.py db        mostra as tabelas do banco (ou só as pedidas: py dev.py db produto)
 
 No Linux ou macOS, troque `py` por `python3`.
 
@@ -30,6 +31,7 @@ COMANDOS = {
     "test": ["-m", "pytest"],
     "cov": ["-m", "pytest", "--cov=app", "--cov-report=term-missing"],
     "lint": ["-m", "ruff", "check", "."],
+    "db": ["-m", "ferramentas.ver_banco"],
 }
 
 
