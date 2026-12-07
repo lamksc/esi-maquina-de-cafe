@@ -6,6 +6,7 @@ from fastapi.responses import RedirectResponse
 from sqlmodel import Session
 
 from app.core import database
+from app.core.erros import registrar_tratadores
 from app.core.seed import popular_banco
 
 # Importar os models registra as tabelas no SQLModel: o criar_tabelas()
@@ -31,6 +32,7 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+registrar_tratadores(app)
 
 
 @app.get("/", include_in_schema=False)
