@@ -1,11 +1,38 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
+from sqlmodel import Session
+
+from app.core import database
+from app.core.erros import registrar_tratadores
+from app.core.seed import popular_banco
+
+# Importar os models registra as tabelas no SQLModel: o criar_tabelas()
+# só cria as tabelas dos models que já foram importados em algum lugar.
+from app.estoque import models as _modelos_estoque  # noqa: F401
+from app.maquina import models as _modelos_maquina  # noqa: F401
+from app.pedidos import models as _modelos_pedidos  # noqa: F401
+from app.produtos import models as _modelos_produtos  # noqa: F401
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Roda uma vez ao ligar a API: cria as tabelas e preenche os dados iniciais."""
+    database.criar_tabelas()
+    with Session(database.engine) as sessao:
+        popular_banco(sessao)
+    yield
+
 
 app = FastAPI(
     title="Máquina de Café",
     description="API REST de uma máquina de café automática (projeto de ESI).",
     version="0.1.0",
+    lifespan=lifespan,
 )
+registrar_tratadores(app)
 
 
 @app.get("/", include_in_schema=False)
