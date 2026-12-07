@@ -8,6 +8,13 @@ from sqlmodel import Session
 from app.core import database
 from app.core.seed import popular_banco
 
+# Importar os models registra as tabelas no SQLModel: o criar_tabelas()
+# só cria as tabelas dos models que já foram importados em algum lugar.
+from app.estoque import models as _modelos_estoque  # noqa: F401
+from app.maquina import models as _modelos_maquina  # noqa: F401
+from app.pedidos import models as _modelos_pedidos  # noqa: F401
+from app.produtos import models as _modelos_produtos  # noqa: F401
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
