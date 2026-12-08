@@ -8,9 +8,9 @@ O enunciado completo está em [enunciado.md](enunciado.md).
 | Nome | NUSP |
 |------|------|
 | Henrique Lam Ka Shing Chen | 15459121 |
-| Arthur | _a preencher_ |
-| Luis | _a preencher_ |
-| Marcos | _a preencher_ |
+| Arthur Matsuoka Medeiros | 15635076 |
+| Luís Guilherme Hitoshi Kanazawa | 14747868 |
+| Marcos Ryoiti Kurosawa | 14758871 |
 
 ## Como rodar
 
