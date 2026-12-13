@@ -56,13 +56,37 @@ py dev.py
 
 ```powershell
 py dev.py test      # roda os testes
-py dev.py cov       # testes com relatório de cobertura
+py dev.py cov       # testes com relatório de cobertura (também gera htmlcov/index.html)
 py dev.py lint      # análise estática (ruff)
+py dev.py metricas  # complexidade ciclomática e índice de manutenibilidade (radon)
 ```
+
+Os números e a análise estão em [docs/relatorio-qualidade.md](docs/relatorio-qualidade.md), e as decisões de arquitetura e o diagrama, em [docs/documento-projeto.md](docs/documento-projeto.md).
 
 Os testes nunca usam o `maquina.db`: cada teste recebe um banco novo em memória e um relógio falso (veja `tests/conftest.py`).
 
 Argumentos extras vão direto para a ferramenta. Por exemplo, `py dev.py test -k credito` roda só os testes com "credito" no nome.
+
+## Decisões técnicas
+
+- **Python 3.12 + FastAPI:** o FastAPI gera o Swagger sozinho a partir do código e valida as entradas com Pydantic. Com isso, a documentação e a validação pedidas no enunciado saem do próprio código, sem trabalho repetido.
+- **SQLite com SQLModel:** o banco é um arquivo, então não precisa de servidor nem de Docker para rodar ou corrigir o projeto. O SQLModel junta numa classe só a tabela do banco e a validação do Pydantic. Os testes usam um SQLite em memória, novo a cada teste.
+- **Organização por módulo de domínio:** `app/produtos`, `app/maquina`, `app/operador`, `app/estoque`, `app/pedidos` e `app/relatorio`, cada um com as mesmas camadas:
+  - `api.py`: recebe a requisição HTTP e devolve a resposta;
+  - `service.py`: aplica as regras de negócio;
+  - `repository.py`: lê e grava no banco.
+
+  Cada módulo é dono das suas tabelas. Um módulo que precisa dos dados de outro chama o service desse outro módulo, nunca a tabela direto. O `app/core` guarda o que é de todos: configuração, banco, seed, relógio e erros.
+- **Dinheiro em centavos inteiros:** `float` tem erro de arredondamento (`0.1 + 0.2` dá `0.30000000000000004`). Por isso, banco e regras trabalham sempre com centavos, e a conversão para reais só acontece na entrada e na saída da API. Na entrada, o valor é lido como `Decimal` com até 2 casas.
+- **Erros padronizados:**
+  - Os services levantam erros de negócio sem saber nada de HTTP.
+  - Cada erro herda de uma categoria da tabela do enunciado (400, 401, 402, 404, 409, 422, 503).
+  - Um handler único, em `app/core/erros.py`, transforma o erro na resposta `{"erro": "CODIGO", "mensagem": "..."}`.
+  - A validação automática do FastAPI responde 400, e não o 422 padrão, porque no enunciado o 422 significa reabastecimento acima da capacidade.
+- **Relógio injetável:** os services pedem a hora a um objeto relógio, em vez de chamar `datetime.now()`. Nos testes entra um relógio falso, que o teste adianta. Assim, a validade do token e o tempo de preparo são testados sem esperar.
+- **Status do pedido calculado na consulta (RN04):** o pedido guarda o horário previsto de término. O status é calculado comparando esse horário com a hora atual, sem timer rodando em segundo plano.
+- **Login do operador com token aleatório guardado no banco (RN11):** é mais simples de explicar e de testar do que JWT, não exige biblioteca nova e permite invalidar um token. O token vale 1 hora. Usuário e senha vêm de variáveis de ambiente.
+- **Seed idempotente:** os dados iniciais só entram nas tabelas vazias. Assim, religar a API não zera crédito, estoque nem contador de limpeza.
 
 ## Padrão de commit
 
