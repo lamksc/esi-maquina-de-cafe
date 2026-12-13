@@ -6,7 +6,9 @@ o teste adianta quando quiser, sem esperar o tempo de preparo de verdade.
 """
 
 from datetime import datetime
-from typing import Protocol
+from typing import Annotated, Protocol
+
+from fastapi import Depends
 
 
 class Relogio(Protocol):
@@ -25,3 +27,6 @@ class RelogioReal:
 def obter_relogio() -> Relogio:
     """Entrega o relógio aos endpoints (os testes trocam esta função pelo falso)."""
     return RelogioReal()
+
+
+RelogioDep = Annotated[Relogio, Depends(obter_relogio)]
