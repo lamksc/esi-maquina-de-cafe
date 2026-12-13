@@ -5,3 +5,22 @@ pythonpath = ["."]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.coverage.run]
+source = ["app"]
+
+[tool.coverage.report]
+# Mínimo pedido no enunciado (entregável 3).
+fail_under = 75
+show_missing = true
+
+[tool.ruff.lint]
+# E/W: estilo (PEP 8)  F: erros (Pyflakes)  I: ordem dos imports  B: bugs prováveis (bugbear)
+# SIM: código que pode ser simplificado  C90: complexidade ciclomática  N: nomes (PEP 8)
+# UP: sintaxe moderna do Python
+select = ["E", "W", "F", "I", "B", "SIM", "C90", "N", "UP"]
+# N818 pede o sufixo "Error" nas exceções; o projeto usa nomes em português ("ErroDeNegocio").
+ignore = ["N818"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
