@@ -47,7 +47,9 @@ def popular_banco(sessao: Session) -> None:
     if sessao.exec(select(Reservatorio)).first() is None:
         for item, (capacidade, alerta) in RESERVATORIOS.items():
             # Na primeira vez, todos os reservatórios começam cheios.
-            sessao.add(Reservatorio(item=item, atual=capacidade, capacidade=capacidade, alerta=alerta))
+            sessao.add(
+                Reservatorio(item=item, atual=capacidade, capacidade=capacidade, alerta=alerta)
+            )
 
     if sessao.exec(select(Maquina)).first() is None:
         sessao.add(Maquina())  # PRONTA, crédito 0, contador 0
