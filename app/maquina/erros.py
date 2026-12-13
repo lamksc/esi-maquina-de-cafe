@@ -1,0 +1,13 @@
+from app.core.erros import Conflito, DadosInvalidos, Indisponivel
+
+
+class ValorNaoAceito(DadosInvalidos):
+    codigo = "VALOR_NAO_ACEITO"
+
+
+class LimiteDeCreditoExcedido(Conflito):
+    codigo = "LIMITE_DE_CREDITO_EXCEDIDO"
+
+
+class MaquinaIndisponivel(Indisponivel):
+    codigo = "MAQUINA_INDISPONIVEL"
