@@ -1,7 +1,9 @@
 """Ligação com o banco de dados: conexão, criação das tabelas e sessão."""
 
 from collections.abc import Iterator
+from typing import Annotated
 
+from fastapi import Depends
 from sqlmodel import Session, SQLModel, create_engine
 
 from app.core import config
@@ -25,3 +27,6 @@ def obter_sessao() -> Iterator[Session]:
     """
     with Session(engine) as sessao:
         yield sessao
+
+
+SessaoDep = Annotated[Session, Depends(obter_sessao)]
