@@ -13,6 +13,8 @@ from app.core.seed import popular_banco
 # só cria as tabelas dos models que já foram importados em algum lugar.
 from app.estoque import models as _modelos_estoque  # noqa: F401
 from app.maquina import models as _modelos_maquina  # noqa: F401
+from app.operador import models as _modelos_operador  # noqa: F401
+from app.operador.api import router as operador_router
 from app.pedidos import models as _modelos_pedidos  # noqa: F401
 from app.produtos import models as _modelos_produtos  # noqa: F401
 from app.produtos.api import router as produtos_router
@@ -36,6 +38,7 @@ app = FastAPI(
 registrar_tratadores(app)
 
 app.include_router(produtos_router)
+app.include_router(operador_router)
 
 
 @app.get("/", include_in_schema=False)
