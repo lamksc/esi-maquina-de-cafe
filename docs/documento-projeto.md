@@ -1,0 +1,145 @@
+# Documento de projeto
+
+Este é o entregável 4: as decisões sobre padrões de projeto e o diagrama de componentes da API da máquina de café.
+
+**Resumo das decisões:**
+
+- **Repository:** aplicado, para separar o acesso ao banco das regras de negócio.
+- **State:** avaliado e não aplicado. Um enum e uma tabela de permissões resolvem com menos código.
+- **Strategy e Factory:** não se aplicam. Não há algoritmos que se troquem, e as bebidas são dados guardados no banco, não tipos de objeto diferentes.
+
+## 1. Organização do código
+
+O código é dividido por módulo de domínio, ou seja, pela "coisa" de que cada parte cuida: `produtos`, `maquina`, `operador`, `estoque`, `pedidos` e `relatorio`. Cada módulo tem as mesmas camadas:
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `api.py` | Recebe a requisição HTTP, valida a entrada e monta a resposta. Não tem regra de negócio. |
+| `service.py` | Aplica as regras de negócio (RN01 a RN12). Não sabe nada de HTTP nem de SQL. |
+| `repository.py` | É o único lugar com consultas ao banco. |
+| `models.py` | Define as tabelas (SQLModel). |
+
+O `app/core` guarda o que todos os módulos usam: configurações, a conexão com o banco, o seed, o relógio e os erros padronizados.
+
+**Regra entre módulos:** cada módulo é dono das suas tabelas. Quando um módulo precisa dos dados de outro, ele chama o **service** desse outro módulo, nunca o repository nem a tabela. Por exemplo, `produtos` precisa do estoque para saber se uma bebida está disponível e, para isso, chama `estoque_service.listar_estoque()`, sem ler a tabela `reservatorio` diretamente.
+
+## 2. Padrão aplicado: Repository
+
+### O problema
+
+Sem um lugar próprio para as consultas, o service misturaria duas coisas diferentes: a regra de negócio ("o crédito não pode passar de R$ 50") e o detalhe do banco (`select(Maquina)`, `sessao.add(...)`). Isso traz três problemas:
+
+- fica difícil ler a regra no meio do SQL;
+- a mesma consulta acaba repetida em vários services;
+- trocar o banco, ou o modo de consultar, obriga a mexer nos arquivos de regra de negócio.
+
+### Como o padrão resolve
+
+O Repository coloca todo o acesso a dados atrás de funções com nomes do domínio. O service pede "a máquina" ou "os produtos" sem saber como esses dados são buscados.
+
+Cada módulo tem um `repository.py`:
+
+| Módulo | Funções do repository |
+|---|---|
+| `maquina` | `buscar_maquina`, `salvar_maquina` |
+| `produtos` | `buscar_produtos`, `buscar_receitas` |
+| `estoque` | `buscar_reservatorios` |
+| `operador` | `salvar_token`, `buscar_token` |
+
+Um exemplo real, em `app/maquina/service.py`, na função `inserir_credito`:
+
+```python
+maquina = repository.buscar_maquina(sessao)
+if maquina.estado not in ESTADOS_QUE_ACEITAM_CREDITO:
+    raise MaquinaIndisponivel(...)
+...
+maquina.credito_centavos = novo_credito
+repository.salvar_maquina(sessao, maquina)
+sessao.commit()
+```
+
+O service só contém regras: os valores aceitos, o estado da máquina e o limite de crédito. A consulta fica em `app/maquina/repository.py`:
+
+```python
+def buscar_maquina(sessao: Session) -> Maquina:
+    return sessao.exec(select(Maquina)).one()
+```
+
+Quem confirma a gravação (`sessao.commit()`) é o service, ao terminar a operação inteira. Se uma regra falhar no meio, nada é gravado.
+
+### Funções em vez de classes com interface
+
+Na forma "clássica" do padrão, cada repository é uma classe que implementa uma interface (por exemplo, `MaquinaRepository`, com uma versão para SQL e outra em memória). Nós usamos **funções soltas dentro de um módulo** (`repository.py`).
+
+Essa forma basta para o nosso escopo, por três motivos:
+
+- **Só existe um banco,** o SQLite. Uma interface serve para trocar entre várias implementações, e aqui só há uma.
+- **Os testes não precisam de um repository falso.** Eles usam um SQLite em memória (`tests/conftest.py`), que é rápido e testa as consultas de verdade.
+- **O enunciado não exige interfaces:** diz que a separação em camadas não exige a criação de interfaces para todas as classes.
+
+Se um dia for preciso trocar o banco, as funções continuam com os mesmos nomes e só o conteúdo do `repository.py` muda.
+
+### Benefícios
+
+- **Leitura:** o service se lê como as regras do enunciado.
+- **Testes:** as regras são testadas chamando o service com um banco de teste. As consultas ficam concentradas em poucas funções pequenas.
+- **Troca do banco:** mudar o banco, ou otimizar uma consulta, afeta só o `repository.py`. Os services não mudam.
+
+### Custos
+
+- **Um arquivo a mais por módulo,** e um passo a mais para seguir quando se lê o código (api → service → repository).
+- **Funções que só repassam,** como `salvar_maquina`, que apenas chama `sessao.add`. Aceitamos esse custo para manter a regra simples: SQL e acesso ao banco ficam só no repository, sem exceções.
+
+## 3. Padrão avaliado e não aplicado: State
+
+> **Em revisão:** esta seção será revista quando a manutenção e a limpeza (RN07 e RN08) forem implementadas, para confirmar que a solução simples continua suficiente.
+
+### O problema
+
+A máquina tem quatro estados, definidos no enum `EstadoMaquina` (`app/maquina/models.py`): `PRONTA`, `PREPARANDO`, `AGUARDANDO_LIMPEZA` e `MANUTENCAO`. Cada operação só é permitida em alguns estados, e algumas operações mudam o estado:
+
+| Regra | O que diz |
+|---|---|
+| RN02 | Um pedido só é aceito com a máquina `PRONTA`. |
+| RN04 | O pedido leva a máquina para `PREPARANDO`. Ao fim do tempo de preparo, ela volta a `PRONTA`. |
+| RN07 | Após 30 preparos desde a última limpeza, a máquina vai para `AGUARDANDO_LIMPEZA`. |
+| RN08 | O operador só entra em manutenção com a máquina `PRONTA` ou `AGUARDANDO_LIMPEZA`. Ao sair, ela volta a `PRONTA`, ou a `AGUARDANDO_LIMPEZA` se a limpeza ainda estiver pendente. |
+
+### Como seria com o padrão State
+
+No State, cada estado vira uma classe (`EstadoPronta`, `EstadoPreparando`, `EstadoAguardandoLimpeza`, `EstadoManutencao`), e todas seguem uma interface comum com um método para cada operação: `inserir_credito()`, `fazer_pedido()`, `entrar_manutencao()` e assim por diante. Cada classe decide o que a operação faz naquele estado e qual é o próximo estado. A máquina só guarda "o estado atual" e repassa a chamada para ele.
+
+O padrão é útil quando **cada estado se comporta de um jeito muito diferente**, com lógica própria e longa em cada caso, porque evita muitos `if estado == ...` espalhados pelo código.
+
+### A alternativa simples que escolhemos
+
+Nos nossos estados, a diferença entre eles é quase sempre só **permitir ou recusar** uma operação. Para isso basta o enum mais uma tabela que diz quais estados permitem cada operação. Essa tabela já existe para o crédito, em `app/maquina/service.py`:
+
+```python
+# Durante o preparo o cliente pode ir inserindo crédito para a próxima bebida.
+ESTADOS_QUE_ACEITAM_CREDITO = (EstadoMaquina.PRONTA, EstadoMaquina.PREPARANDO)
+```
+
+e o service confere com uma linha:
+
+```python
+if maquina.estado not in ESTADOS_QUE_ACEITAM_CREDITO:
+    raise MaquinaIndisponivel(...)
+```
+
+As próximas operações seguem o mesmo molde: os estados que aceitam pedido (`PRONTA`) e os que permitem entrar em manutenção (`PRONTA` e `AGUARDANDO_LIMPEZA`). A ideia é reunir essas tuplas numa tabela "operação → estados permitidos" no módulo `maquina`, com uma função de conferência que os outros services chamam.
+
+### Por que a alternativa basta
+
+- **São só 4 estados, com regras curtas.** O State criaria 4 classes e uma interface, com vários métodos que só respondem "não pode neste estado". Isso é muito código para pouca lógica.
+- **As regras ficam num lugar só.** Uma tabela mostra numa olhada quais estados permitem cada operação, o que é mais fácil de conferir contra o enunciado do que procurar a regra em 4 classes.
+- **Combina com o banco.** O estado é uma coluna de texto na tabela `maquina`. Com o enum, o valor lido do banco já é o estado; com o State, seria preciso converter o texto numa classe a cada leitura.
+- **Fácil de testar.** Cada permissão é testada com um caso por estado (por exemplo, crédito em `MANUTENCAO` deve responder 503).
+
+**Quando reconsiderar:** se cada estado passasse a ter um comportamento próprio e longo (por exemplo, preços diferentes por estado, ou passos de manutenção com várias etapas), o State passaria a compensar.
+
+## 4. Outras decisões de projeto
+
+- **Injeção de dependência:** os endpoints recebem o que precisam pelo `Depends` do FastAPI, sem criar as dependências eles mesmos. São três: `SessaoDep` (a sessão do banco, em `app/core/database.py`), `RelogioDep` (o relógio, em `app/core/relogio.py`) e `exigir_operador` (a conferência do token, em `app/operador/autenticacao.py`). Nos testes, `tests/conftest.py` troca a sessão por um SQLite em memória e o relógio por um `RelogioFalso`, que o teste adianta com `relogio.avancar(segundos)`. Assim, testar um token que expira em 1 hora não exige esperar 1 hora.
+- **Erros por categoria com um handler único:** `app/core/erros.py` define 7 categorias, uma por linha da tabela de erros do enunciado (`DadosInvalidos` → 400, `NaoAutorizado` → 401, `CreditoInsuficiente` → 402, `NaoEncontrado` → 404, `Conflito` → 409, `AcimaDaCapacidade` → 422, `Indisponivel` → 503). Cada módulo cria os seus erros herdando de uma categoria (por exemplo, `MaquinaIndisponivel(Indisponivel)`), e um único handler traduz a categoria para o status HTTP, sempre no formato `{"erro": "CODIGO", "mensagem": "..."}`. Os services não conhecem HTTP, e o `core` não depende de nenhum módulo.
+- **Dinheiro em centavos inteiros:** o banco guarda centavos (`int`) para evitar erros de arredondamento de `float`. A conversão para reais acontece só na API (`app/core/dinheiro.py`).
