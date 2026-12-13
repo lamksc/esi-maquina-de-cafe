@@ -143,3 +143,63 @@ As próximas operações seguem o mesmo molde: os estados que aceitam pedido (`P
 - **Injeção de dependência:** os endpoints recebem o que precisam pelo `Depends` do FastAPI, sem criar as dependências eles mesmos. São três: `SessaoDep` (a sessão do banco, em `app/core/database.py`), `RelogioDep` (o relógio, em `app/core/relogio.py`) e `exigir_operador` (a conferência do token, em `app/operador/autenticacao.py`). Nos testes, `tests/conftest.py` troca a sessão por um SQLite em memória e o relógio por um `RelogioFalso`, que o teste adianta com `relogio.avancar(segundos)`. Assim, testar um token que expira em 1 hora não exige esperar 1 hora.
 - **Erros por categoria com um handler único:** `app/core/erros.py` define 7 categorias, uma por linha da tabela de erros do enunciado (`DadosInvalidos` → 400, `NaoAutorizado` → 401, `CreditoInsuficiente` → 402, `NaoEncontrado` → 404, `Conflito` → 409, `AcimaDaCapacidade` → 422, `Indisponivel` → 503). Cada módulo cria os seus erros herdando de uma categoria (por exemplo, `MaquinaIndisponivel(Indisponivel)`), e um único handler traduz a categoria para o status HTTP, sempre no formato `{"erro": "CODIGO", "mensagem": "..."}`. Os services não conhecem HTTP, e o `core` não depende de nenhum módulo.
 - **Dinheiro em centavos inteiros:** o banco guarda centavos (`int`) para evitar erros de arredondamento de `float`. A conversão para reais acontece só na API (`app/core/dinheiro.py`).
+
+## 5. Diagrama de componentes
+
+Linhas cheias mostram dependências que já existem no código. Linhas tracejadas, e caixas tracejadas, mostram o que ainda vai ser implementado.
+
+```mermaid
+flowchart TB
+    subgraph produtos [produtos]
+        produtos_api[api] --> produtos_service[service] --> produtos_repo[repository]
+    end
+
+    subgraph maquina [maquina]
+        maquina_api[api] --> maquina_service[service] --> maquina_repo[repository]
+    end
+
+    subgraph operador [operador]
+        operador_api[api] --> operador_service[service] --> operador_repo[repository]
+        autenticacao[autenticacao: exigir_operador] --> operador_service
+    end
+
+    subgraph estoque [estoque]
+        estoque_api[api]:::futuro -.-> estoque_service[service] --> estoque_repo[repository]
+    end
+
+    subgraph pedidos [pedidos]
+        pedidos_api[api]:::futuro -.-> pedidos_service[service]:::futuro -.-> pedidos_repo[repository]:::futuro
+    end
+
+    subgraph relatorio [relatorio]
+        relatorio_api[api]:::futuro -.-> relatorio_service[service]:::futuro
+    end
+
+    subgraph core [core: usado por todos os módulos]
+        core_itens[database · relogio · erros · config · dinheiro · seed]
+    end
+
+    banco[(SQLite)]
+
+    produtos_service --> estoque_service
+
+    pedidos_service -.-> maquina_service & produtos_service & estoque_service
+    relatorio_service -.-> pedidos_service
+    produtos_api & maquina_api & estoque_api & relatorio_api -.-> autenticacao
+
+    produtos_repo & maquina_repo & operador_repo & estoque_repo --> banco
+    pedidos_repo -.-> banco
+
+    classDef futuro stroke-dasharray: 5 5
+```
+
+Como ler o diagrama:
+
+- **Camadas:** dentro de cada módulo, a chamada sempre desce: api → service → repository → SQLite.
+- **Entre módulos:** a única dependência que existe hoje é `produtos.service` → `estoque.service`, usada para saber se cada bebida está disponível.
+- **`core`:** é usado por todos os módulos (a sessão, o relógio, os erros) e não depende de nenhum deles. Para o diagrama não ficar poluído, ele aparece sem setas, assim como o cliente HTTP, que chama todas as `api`.
+- **O que vai existir:**
+  - `pedidos.service` vai chamar `maquina.service` (estado e crédito), `produtos.service` (preço e receita) e `estoque.service` (baixar os ingredientes);
+  - `relatorio.service` vai ler os pedidos pelo `pedidos.service`;
+  - as rotas do operador (estoque, alteração de preço, manutenção, limpeza e relatório) vão ser protegidas por `exigir_operador`.
+- **O que não aparece:** o `estoque` já tem `service` e `repository` (usados por `produtos`), mas ainda não tem `api`. O `pedidos` já tem o model `Pedido`, mas nenhuma camada acima dele.
