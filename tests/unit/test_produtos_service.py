@@ -1,7 +1,15 @@
+import pytest
 from sqlmodel import select
 
 from app.estoque.models import Item, Reservatorio
-from app.produtos.service import esta_disponivel, listar_cardapio
+from app.produtos.erros import BebidaNaoEncontrada
+from app.produtos.service import (
+    buscar_bebida,
+    esta_disponivel,
+    ingredientes_do_pedido,
+    ingredientes_necessarios,
+    listar_cardapio,
+)
 
 RECEITA_CAPPUCCINO = {Item.AGUA: 40, Item.CAFE: 8, Item.LEITE: 100, Item.CHOCOLATE: 5}
 ESTOQUE_EXATO_PARA_CAPPUCCINO = {**RECEITA_CAPPUCCINO, Item.COPO: 1, Item.ACUCAR: 0}
@@ -67,3 +75,43 @@ def test_sem_copos_nenhuma_bebida_fica_disponivel(sessao):
     mudar_estoque(sessao, Item.COPO, 0)
 
     assert not any(bebida.disponivel for bebida in listar_cardapio(sessao))
+
+
+def test_ingredientes_somam_acucar_em_porcoes_de_5_gramas_e_um_copo():
+    assert ingredientes_necessarios(RECEITA_CAPPUCCINO, acucar_porcoes=2) == {
+        **RECEITA_CAPPUCCINO,
+        Item.ACUCAR: 10,
+        Item.COPO: 1,
+    }
+
+
+def test_ingredientes_sem_acucar_nao_pedem_acucar():
+    assert Item.ACUCAR not in ingredientes_necessarios(RECEITA_CAPPUCCINO, acucar_porcoes=0)
+
+
+def test_ingredientes_nao_alteram_a_receita_original():
+    receita = dict(RECEITA_CAPPUCCINO)
+
+    ingredientes_necessarios(receita, acucar_porcoes=3)
+
+    assert receita == RECEITA_CAPPUCCINO
+
+
+def test_ingredientes_do_pedido_leem_a_receita_do_banco(sessao):
+    assert ingredientes_do_pedido(sessao, produto_id=5, acucar_porcoes=3) == {
+        Item.AGUA: 50,
+        Item.LEITE: 120,
+        Item.CHOCOLATE: 30,
+        Item.ACUCAR: 15,
+        Item.COPO: 1,
+    }
+
+
+def test_buscar_bebida_existente(sessao):
+    assert buscar_bebida(sessao, 4).nome == "Cappuccino"
+
+
+@pytest.mark.parametrize("produto_id", [0, 6, -1])
+def test_buscar_bebida_inexistente(sessao, produto_id):
+    with pytest.raises(BebidaNaoEncontrada):
+        buscar_bebida(sessao, produto_id)
