@@ -2,13 +2,17 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from app.core.database import SessaoDep
+from app.core.erros import respostas_de_erro
 from app.core.relogio import RelogioDep
 from app.estoque import service
 from app.estoque.models import Item
 from app.operador.autenticacao import exigir_operador
 
 router = APIRouter(
-    prefix="/operador/estoque", tags=["Operador"], dependencies=[Depends(exigir_operador)]
+    prefix="/operador/estoque",
+    tags=["Operador"],
+    dependencies=[Depends(exigir_operador)],
+    responses=respostas_de_erro({401: "Token ausente, inválido ou expirado"}),
 )
 
 
@@ -26,7 +30,10 @@ class EstoqueResposta(BaseModel):
 
 class Reabastecimento(BaseModel):
     item: Item = Field(examples=[Item.AGUA])
-    quantidade: int = Field(gt=0, description="Quanto acrescentar (ml, g ou unidades)")
+    # strict: só número inteiro do JSON; true, "10" e 10.0 respondem 400.
+    quantidade: int = Field(
+        gt=0, strict=True, description="Quanto acrescentar (ml, g ou unidades)"
+    )
 
 
 def para_resposta(nivel: service.NivelDoReservatorio) -> ReservatorioResposta:
@@ -46,7 +53,17 @@ def consultar_estoque(sessao: SessaoDep) -> EstoqueResposta:
     )
 
 
-@router.post("/reabastecer", response_model=ReservatorioResposta)
+@router.post(
+    "/reabastecer",
+    response_model=ReservatorioResposta,
+    responses=respostas_de_erro(
+        {
+            400: "Dados inválidos: item inexistente ou quantidade que não é inteiro maior que 0",
+            409: "A máquina não está em MANUTENCAO (RN09)",
+            422: "O reabastecimento passaria da capacidade do reservatório (RN09)",
+        }
+    ),
+)
 def reabastecer(
     pedido: Reabastecimento, sessao: SessaoDep, relogio: RelogioDep
 ) -> ReservatorioResposta:
