@@ -50,7 +50,7 @@ Cada módulo tem um `repository.py`:
 Um exemplo real, em `app/maquina/service.py`, na função `inserir_credito`:
 
 ```python
-maquina = repository.buscar_maquina(sessao)
+maquina = buscar_maquina_atualizada(sessao, relogio)
 if maquina.estado not in ESTADOS_QUE_ACEITAM_CREDITO:
     raise MaquinaIndisponivel(...)
 ...
@@ -59,7 +59,7 @@ repository.salvar_maquina(sessao, maquina)
 sessao.commit()
 ```
 
-O service só contém regras: os valores aceitos, o estado da máquina e o limite de crédito. A consulta fica em `app/maquina/repository.py`:
+`buscar_maquina_atualizada` lê a máquina com `repository.buscar_maquina` e, se o tempo de preparo já passou, conclui o preparo antes de devolvê-la (a máquina volta a PRONTA, ou vai para AGUARDANDO_LIMPEZA no 30º preparo). O service só contém regras: os valores aceitos, o estado da máquina e o limite de crédito. A consulta fica em `app/maquina/repository.py`:
 
 ```python
 def buscar_maquina(sessao: Session) -> Maquina:
