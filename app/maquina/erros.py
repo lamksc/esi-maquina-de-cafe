@@ -13,5 +13,9 @@ class MaquinaOcupada(Conflito):
     codigo = "MAQUINA_OCUPADA"
 
 
+class MaquinaForaDeManutencao(Conflito):
+    codigo = "MAQUINA_FORA_DE_MANUTENCAO"
+
+
 class MaquinaIndisponivel(Indisponivel):
     codigo = "MAQUINA_INDISPONIVEL"
