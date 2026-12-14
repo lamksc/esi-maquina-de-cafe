@@ -94,14 +94,32 @@ def respostas_de_erro(descricoes: dict[int, str]) -> dict[int | str, dict[str, A
     """Documenta no Swagger os erros de uma rota, no formato {"erro", "mensagem"}.
 
     Uso: @router.post(..., responses=respostas_de_erro({409: "Máquina fora de manutenção"}))
-
-    Declarar o 422 aqui também tira o "Validation Error" que o FastAPI põe sozinho,
-    que não vale para esta API: a validação responde 400.
     """
     return {
         status: {"model": ErroResposta, "description": descricao}
         for status, descricao in descricoes.items()
     }
+
+
+def tirar_validation_error_do_swagger(app: FastAPI) -> None:
+    """Tira do Swagger o 422 "Validation Error" que o FastAPI põe sozinho em toda rota com dados.
+
+    Nesta API a validação responde 400 (tratar_dados_invalidos), então esse 422 enganava
+    quem lia a documentação. Um 422 declarado com respostas_de_erro, como o da
+    capacidade do reservatório, tem outra descrição e fica.
+    """
+    gerar_openapi = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        esquema = gerar_openapi()  # o FastAPI guarda o esquema e devolve o mesmo depois
+        for caminho in esquema.get("paths", {}).values():
+            for operacao in caminho.values():
+                respostas = operacao.get("responses", {})
+                if respostas.get("422", {}).get("description") == "Validation Error":
+                    del respostas["422"]
+        return esquema
+
+    app.openapi = openapi  # type: ignore[method-assign]
 
 
 def resposta_de_erro(status: int, codigo: str, mensagem: str) -> JSONResponse:
@@ -134,3 +152,4 @@ def registrar_tratadores(app: FastAPI) -> None:
     app.add_exception_handler(ErroDeNegocio, tratar_erro_de_negocio)
     app.add_exception_handler(RequestValidationError, tratar_dados_invalidos)
     app.add_exception_handler(StarletteHTTPException, tratar_erro_http)
+    tirar_validation_error_do_swagger(app)
