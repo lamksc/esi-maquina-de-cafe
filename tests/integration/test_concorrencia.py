@@ -189,3 +189,53 @@ def test_alteracoes_de_preco_simultaneas_formam_uma_sequencia(
     novos = {resposta.json()["preco"] for resposta in respostas}
     final = next(p for p in ler(engine_em_arquivo, Produto) if p.id == 4).preco_centavos / 100
     assert sorted(anteriores) == sorted({6.5} | (novos - {final}))
+
+
+def test_entradas_em_manutencao_simultaneas_aceitam_uma_so(cliente_em_arquivo):
+    login = cliente_em_arquivo.post(
+        "/operador/login",
+        json={"usuario": config.OPERADOR_USUARIO, "senha": config.OPERADOR_SENHA},
+    )
+    cabecalho = {"Authorization": f"Bearer {login.json()['token']}"}
+
+    respostas = ao_mesmo_tempo(
+        lambda: cliente_em_arquivo.post(
+            "/operador/manutencao", json={"acao": "entrar"}, headers=cabecalho
+        )
+    )
+
+    codigos = sorted(resposta.status_code for resposta in respostas)
+    assert codigos == [200] + [409] * (REQUISICOES - 1)
+
+
+def test_manutencao_simultanea_ao_pedido_nao_interrompe_o_preparo(
+    cliente_em_arquivo, engine_em_arquivo
+):
+    """Ou o pedido entra e a manutenção é recusada, ou a manutenção entra e o pedido é recusado."""
+    login = cliente_em_arquivo.post(
+        "/operador/login",
+        json={"usuario": config.OPERADOR_USUARIO, "senha": config.OPERADOR_SENHA},
+    )
+    cabecalho = {"Authorization": f"Bearer {login.json()['token']}"}
+    cliente_em_arquivo.post("/credito", json={"valor": 5})
+    vez = Queue()
+    for i in range(REQUISICOES):
+        vez.put(i % 2)
+
+    def pedido_ou_manutencao():
+        if vez.get() == 0:
+            return cliente_em_arquivo.post("/pedidos", json={"produto_id": 1, "acucar": 0})
+        return cliente_em_arquivo.post(
+            "/operador/manutencao", json={"acao": "entrar"}, headers=cabecalho
+        )
+
+    ao_mesmo_tempo(pedido_ou_manutencao)
+
+    maquina = ler(engine_em_arquivo, Maquina)[0]
+    pedidos = ler(engine_em_arquivo, Pedido)
+    if pedidos:
+        assert len(pedidos) == 1
+        assert maquina.estado == EstadoMaquina.PREPARANDO
+    else:
+        assert maquina.estado == EstadoMaquina.MANUTENCAO
+        assert maquina.credito_centavos == 500
