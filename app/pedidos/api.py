@@ -1,9 +1,10 @@
 from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Path, status
 from pydantic import BaseModel, Field
 
-from app.core.database import SessaoDep
+from app.core.database import MAIOR_ID, SessaoDep
 from app.core.dinheiro import centavos_para_reais
 from app.core.relogio import RelogioDep
 from app.pedidos import service
@@ -11,9 +12,14 @@ from app.pedidos.models import StatusPedido
 
 router = APIRouter(prefix="/pedidos", tags=["Pedidos"])
 
+# Id de pedido na rota: de 1 até o maior inteiro que o banco guarda.
+PedidoId = Annotated[int, Path(ge=1, le=MAIOR_ID, description="Id do pedido")]
+
 
 class NovoPedido(BaseModel):
-    produto_id: int = Field(description="Id da bebida, de GET /produtos", examples=[4])
+    produto_id: int = Field(
+        ge=1, le=MAIOR_ID, description="Id da bebida, de GET /produtos", examples=[4]
+    )
     acucar: int = Field(ge=0, le=3, description="Porções de açúcar, de 0 a 3 (5 g cada)")
 
 
@@ -62,13 +68,15 @@ def criar_pedido(
 
 
 @router.get("/{pedido_id}", response_model=PedidoResposta)
-def consultar_pedido(pedido_id: int, sessao: SessaoDep, relogio: RelogioDep) -> PedidoResposta:
+def consultar_pedido(
+    pedido_id: PedidoId, sessao: SessaoDep, relogio: RelogioDep
+) -> PedidoResposta:
     return para_resposta(service.consultar_pedido(sessao, relogio, pedido_id))
 
 
 @router.post("/{pedido_id}/cancelar", response_model=PedidoComCreditoResposta)
 def cancelar_pedido(
-    pedido_id: int, sessao: SessaoDep, relogio: RelogioDep
+    pedido_id: PedidoId, sessao: SessaoDep, relogio: RelogioDep
 ) -> PedidoComCreditoResposta:
     pedido, credito = service.cancelar_pedido(sessao, relogio, pedido_id)
     return com_credito(pedido, credito)

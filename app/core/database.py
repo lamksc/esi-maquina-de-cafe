@@ -8,6 +8,10 @@ from sqlmodel import Session, SQLModel, create_engine
 
 from app.core import config
 
+# O maior inteiro que o SQLite guarda (64 bits com sinal). Ids recebidos na API
+# passam por este limite: um número maior faria a consulta falhar com erro 500.
+MAIOR_ID = 2**63 - 1
+
 # A conexão com o banco, criada uma única vez.
 # check_same_thread=False: o FastAPI pode atender requisições em threads diferentes,
 # e por padrão o SQLite só aceita a thread que abriu a conexão.

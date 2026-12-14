@@ -1,6 +1,7 @@
 import pytest
 from sqlmodel import Session, select
 
+from app.core.database import MAIOR_ID
 from app.estoque.models import Item, Reservatorio
 
 
@@ -158,3 +159,47 @@ def test_pedido_baixa_o_estoque_e_tira_a_bebida_do_cardapio(cliente, engine, rel
 
     disponiveis = {b["id"]: b["disponivel"] for b in cliente.get("/produtos").json()}
     assert disponiveis == {1: True, 2: True, 3: True, 4: False, 5: False}
+
+
+# --- Ids fora do que o banco guarda: 400, e não 500 ---
+
+ID_GIGANTE = 99999999999999999999
+
+
+@pytest.mark.parametrize("pedido_id", [0, -1, MAIOR_ID + 1, ID_GIGANTE])
+@pytest.mark.parametrize("rota", ["/pedidos/{}", "/pedidos/{}/cancelar"])
+def test_pedido_id_fora_do_limite_responde_400(cliente, rota, pedido_id):
+    metodo = cliente.get if rota == "/pedidos/{}" else cliente.post
+
+    resposta = metodo(rota.format(pedido_id))
+
+    assert resposta.status_code == 400
+    assert resposta.json()["erro"] == "DADOS_INVALIDOS"
+    assert "pedido_id" in resposta.json()["mensagem"]
+
+
+def test_maior_pedido_id_aceito_chega_ao_service(cliente):
+    resposta = cliente.get(f"/pedidos/{MAIOR_ID}")
+
+    assert resposta.status_code == 404
+    assert resposta.json()["erro"] == "PEDIDO_NAO_ENCONTRADO"
+
+
+@pytest.mark.parametrize("produto_id", [0, -1, MAIOR_ID + 1, ID_GIGANTE])
+def test_produto_id_fora_do_limite_responde_400(cliente, produto_id):
+    cliente.post("/credito", json={"valor": 10})
+
+    resposta = cliente.post("/pedidos", json={"produto_id": produto_id, "acucar": 0})
+
+    assert resposta.status_code == 400
+    assert resposta.json()["erro"] == "DADOS_INVALIDOS"
+    assert "produto_id" in resposta.json()["mensagem"]
+
+
+def test_maior_produto_id_aceito_chega_ao_service(cliente):
+    cliente.post("/credito", json={"valor": 10})
+
+    resposta = cliente.post("/pedidos", json={"produto_id": MAIOR_ID, "acucar": 0})
+
+    assert resposta.status_code == 404
+    assert resposta.json()["erro"] == "BEBIDA_NAO_ENCONTRADA"
