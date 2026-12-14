@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.core.database import SessaoDep
 from app.core.dinheiro import centavos_para_reais, reais_para_centavos
+from app.core.relogio import RelogioDep
 from app.maquina import service
 from app.maquina.models import EstadoMaquina
 
@@ -34,16 +35,18 @@ class TrocoResposta(BaseModel):
 
 
 @router.get("/status", response_model=StatusResposta)
-def consultar_status(sessao: SessaoDep) -> StatusResposta:
-    maquina = service.consultar_maquina(sessao)
+def consultar_status(sessao: SessaoDep, relogio: RelogioDep) -> StatusResposta:
+    maquina = service.consultar_maquina(sessao, relogio)
     return StatusResposta(
         estado=maquina.estado, credito=centavos_para_reais(maquina.credito_centavos)
     )
 
 
 @router.post("/credito", response_model=CreditoResposta)
-def inserir_credito(pedido: CreditoPedido, sessao: SessaoDep) -> CreditoResposta:
-    credito = service.inserir_credito(sessao, reais_para_centavos(pedido.valor))
+def inserir_credito(
+    pedido: CreditoPedido, sessao: SessaoDep, relogio: RelogioDep
+) -> CreditoResposta:
+    credito = service.inserir_credito(sessao, relogio, reais_para_centavos(pedido.valor))
     return CreditoResposta(credito=centavos_para_reais(credito))
 
 
