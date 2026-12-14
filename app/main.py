@@ -12,6 +12,7 @@ from app.core.seed import popular_banco
 # Importar os models registra as tabelas no SQLModel: o criar_tabelas()
 # só cria as tabelas dos models que já foram importados em algum lugar.
 from app.estoque import models as _modelos_estoque  # noqa: F401
+from app.estoque.api import router as estoque_router
 from app.maquina import models as _modelos_maquina  # noqa: F401
 from app.maquina.api import router as maquina_router
 from app.operador import models as _modelos_operador  # noqa: F401
@@ -43,6 +44,7 @@ app.include_router(maquina_router)
 app.include_router(produtos_router)
 app.include_router(pedidos_router)
 app.include_router(operador_router)
+app.include_router(estoque_router)
 
 
 @app.get("/", include_in_schema=False)
