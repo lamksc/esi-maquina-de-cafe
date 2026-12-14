@@ -133,6 +133,9 @@ def test_reabastecer_acima_da_capacidade_responde_422(cliente, cabecalho_operado
         {"item": "agua", "quantidade": 0},
         {"item": "agua", "quantidade": -10},
         {"item": "agua", "quantidade": "muito"},
+        {"item": "agua", "quantidade": True},
+        {"item": "agua", "quantidade": "10"},
+        {"item": "agua", "quantidade": 10.0},
         {"item": "cerveja", "quantidade": 10},
         {"item": "agua"},
         {"quantidade": 10},
@@ -175,3 +178,18 @@ def test_reabastecer_tira_o_alerta_e_volta_a_bebida_ao_cardapio(
 
     disponiveis = {b["id"]: b["disponivel"] for b in cliente.get("/produtos").json()}
     assert disponiveis[5] is True
+
+
+# --- Documentação no Swagger ---
+
+
+def test_swagger_documenta_os_erros_do_reabastecimento_no_formato_da_api(cliente):
+    respostas = cliente.get("/openapi.json").json()["paths"]["/operador/estoque/reabastecer"][
+        "post"
+    ]["responses"]
+
+    assert set(respostas) == {"200", "400", "401", "409", "422"}
+    for status in ["400", "401", "409", "422"]:
+        esquema = respostas[status]["content"]["application/json"]["schema"]
+        assert esquema == {"$ref": "#/components/schemas/ErroResposta"}
+    assert "capacidade" in respostas["422"]["description"]

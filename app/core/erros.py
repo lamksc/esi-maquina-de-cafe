@@ -14,9 +14,12 @@ Cada módulo cria os seus erros específicos herdando de uma categoria, por exem
 O handler só conhece as categorias, então o core não depende de nenhum módulo.
 """
 
+from typing import Any
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 
@@ -78,6 +81,27 @@ def status_http(erro: ErroDeNegocio) -> int:
             return status
     # Erro de negócio sem categoria é falha de programação, não do cliente.
     return 500
+
+
+class ErroResposta(BaseModel):
+    """O formato de todo erro da API, para o Swagger."""
+
+    erro: str = Field(description="Código fixo do erro", examples=["DADOS_INVALIDOS"])
+    mensagem: str = Field(description="Explicação para pessoas")
+
+
+def respostas_de_erro(descricoes: dict[int, str]) -> dict[int | str, dict[str, Any]]:
+    """Documenta no Swagger os erros de uma rota, no formato {"erro", "mensagem"}.
+
+    Uso: @router.post(..., responses=respostas_de_erro({409: "Máquina fora de manutenção"}))
+
+    Declarar o 422 aqui também tira o "Validation Error" que o FastAPI põe sozinho,
+    que não vale para esta API: a validação responde 400.
+    """
+    return {
+        status: {"model": ErroResposta, "description": descricao}
+        for status, descricao in descricoes.items()
+    }
 
 
 def resposta_de_erro(status: int, codigo: str, mensagem: str) -> JSONResponse:
