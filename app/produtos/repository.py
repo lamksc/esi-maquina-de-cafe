@@ -17,3 +17,7 @@ def buscar_receitas(sessao: Session) -> list[ItemReceita]:
 
 def buscar_receita(sessao: Session, produto_id: int) -> list[ItemReceita]:
     return list(sessao.exec(select(ItemReceita).where(ItemReceita.produto_id == produto_id)).all())
+
+
+def salvar_produto(sessao: Session, produto: Produto) -> None:
+    sessao.add(produto)
