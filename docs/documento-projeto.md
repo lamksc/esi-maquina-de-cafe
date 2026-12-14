@@ -42,7 +42,7 @@ Cada módulo tem um `repository.py`:
 | Módulo | Funções do repository |
 |---|---|
 | `maquina` | `buscar_maquina`, `salvar_maquina` |
-| `produtos` | `buscar_produtos`, `buscar_produto`, `buscar_receitas`, `buscar_receita` |
+| `produtos` | `buscar_produtos`, `buscar_produto`, `buscar_receitas`, `buscar_receita`, `salvar_produto` |
 | `estoque` | `buscar_reservatorios`, `buscar_reservatorio`, `salvar_reservatorio` |
 | `operador` | `salvar_token`, `buscar_token` |
 | `pedidos` | `salvar_pedido`, `buscar_pedido` |
@@ -143,7 +143,7 @@ As próximas operações seguem o mesmo molde: os estados que aceitam pedido (`P
 
 - **Injeção de dependência:** os endpoints recebem o que precisam pelo `Depends` do FastAPI, sem criar as dependências eles mesmos. São três: `SessaoDep` (a sessão do banco, em `app/core/database.py`), `RelogioDep` (o relógio, em `app/core/relogio.py`) e `exigir_operador` (a conferência do token, em `app/operador/autenticacao.py`). Nos testes, `tests/conftest.py` troca a sessão por um SQLite em memória e o relógio por um `RelogioFalso`, que o teste adianta com `relogio.avancar(segundos)`. Assim, testar um token que expira em 1 hora não exige esperar 1 hora.
 - **Erros por categoria com um handler único:** `app/core/erros.py` define 7 categorias, uma por linha da tabela de erros do enunciado (`DadosInvalidos` → 400, `NaoAutorizado` → 401, `CreditoInsuficiente` → 402, `NaoEncontrado` → 404, `Conflito` → 409, `AcimaDaCapacidade` → 422, `Indisponivel` → 503). Cada módulo cria os seus erros herdando de uma categoria (por exemplo, `MaquinaIndisponivel(Indisponivel)`), e um único handler traduz a categoria para o status HTTP, sempre no formato `{"erro": "CODIGO", "mensagem": "..."}`. Os services não conhecem HTTP, e o `core` não depende de nenhum módulo.
-- **Uma operação na máquina por vez:** requisições simultâneas liam a máquina PRONTA antes de qualquer uma gravar, e assim vários pedidos eram aceitos com um único crédito (o mesmo acontecia com crédito, troco e cancelamento). As operações que leem e gravam a máquina usam o decorador `@uma_operacao_por_vez` (`app/core/trava.py`), que segura um `threading.RLock` da leitura até o commit. Consideramos travar no banco (por exemplo, uma coluna de versão conferida no `UPDATE`), que também valeria com vários processos, mas a API roda em um processo só e a trava em memória resolve com uma linha por operação. Os testes de `tests/integration/test_concorrencia.py` disparam requisições em paralelo contra um SQLite em arquivo.
+- **Uma operação na máquina por vez:** requisições simultâneas liam a máquina PRONTA antes de qualquer uma gravar, e assim vários pedidos eram aceitos com um único crédito (o mesmo acontecia com crédito, troco e cancelamento, e duas alterações de preço simultâneas informavam o mesmo preço anterior). As operações que leem e gravam a máquina usam o decorador `@uma_operacao_por_vez` (`app/core/trava.py`), que segura um `threading.RLock` da leitura até o commit. Consideramos travar no banco (por exemplo, uma coluna de versão conferida no `UPDATE`), que também valeria com vários processos, mas a API roda em um processo só e a trava em memória resolve com uma linha por operação. Os testes de `tests/integration/test_concorrencia.py` disparam requisições em paralelo contra um SQLite em arquivo.
 - **Dinheiro em centavos inteiros:** o banco guarda centavos (`int`) para evitar erros de arredondamento de `float`. A conversão para reais acontece só na API (`app/core/dinheiro.py`).
 
 ## 5. Diagrama de componentes
@@ -188,8 +188,8 @@ flowchart TB
 
     pedidos_service --> maquina_service & produtos_service & estoque_service
     relatorio_service -.-> pedidos_service
-    estoque_api --> autenticacao
-    produtos_api & maquina_api & relatorio_api -.-> autenticacao
+    estoque_api & produtos_api --> autenticacao
+    maquina_api & relatorio_api -.-> autenticacao
 
     produtos_repo & maquina_repo & operador_repo & estoque_repo & pedidos_repo --> banco
 
@@ -207,4 +207,4 @@ Como ler o diagrama:
 - **`core`:** é usado por todos os módulos (a sessão, o relógio, os erros) e não depende de nenhum deles. Para o diagrama não ficar poluído, ele aparece sem setas, assim como o cliente HTTP, que chama todas as `api`.
 - **O que vai existir:**
   - `relatorio.service` vai ler os pedidos pelo `pedidos.service`;
-  - as rotas do operador que faltam (alteração de preço, manutenção, limpeza e relatório) vão ser protegidas por `exigir_operador`, como as do estoque já são.
+  - as rotas do operador que faltam (manutenção, limpeza e relatório) vão ser protegidas por `exigir_operador`, como as do estoque e a da alteração de preço já são.
