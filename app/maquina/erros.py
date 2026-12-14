@@ -9,5 +9,9 @@ class LimiteDeCreditoExcedido(Conflito):
     codigo = "LIMITE_DE_CREDITO_EXCEDIDO"
 
 
+class MaquinaOcupada(Conflito):
+    codigo = "MAQUINA_OCUPADA"
+
+
 class MaquinaIndisponivel(Indisponivel):
     codigo = "MAQUINA_INDISPONIVEL"

@@ -6,8 +6,11 @@ from sqlmodel import Session
 from app.estoque import service as estoque_service
 from app.estoque.models import Item
 from app.produtos import repository
+from app.produtos.erros import BebidaNaoEncontrada
+from app.produtos.models import Produto
 
 COPOS_POR_BEBIDA = 1
+GRAMAS_POR_PORCAO_DE_ACUCAR = 5
 
 
 @dataclass(frozen=True)
@@ -19,10 +22,18 @@ class BebidaDoCardapio:
     disponivel: bool
 
 
+def ingredientes_necessarios(receita: dict[Item, int], acucar_porcoes: int) -> dict[Item, int]:
+    """Tudo o que uma bebida gasta do estoque: a receita, o açúcar escolhido e o copo."""
+    necessario = dict(receita)
+    if acucar_porcoes > 0:
+        necessario[Item.ACUCAR] = acucar_porcoes * GRAMAS_POR_PORCAO_DE_ACUCAR
+    necessario[Item.COPO] = COPOS_POR_BEBIDA
+    return necessario
+
+
 def esta_disponivel(receita: dict[Item, int], estoque: dict[Item, int]) -> bool:
     # O açúcar não entra: o cliente pode pedir 0 porções.
-    necessario = dict(receita)
-    necessario[Item.COPO] = necessario.get(Item.COPO, 0) + COPOS_POR_BEBIDA
+    necessario = ingredientes_necessarios(receita, acucar_porcoes=0)
     return all(estoque.get(item, 0) >= quantidade for item, quantidade in necessario.items())
 
 
@@ -46,3 +57,18 @@ def listar_cardapio(sessao: Session) -> list[BebidaDoCardapio]:
         )
         for produto in repository.buscar_produtos(sessao)
     ]
+
+
+def buscar_bebida(sessao: Session, produto_id: int) -> Produto:
+    produto = repository.buscar_produto(sessao, produto_id)
+    if produto is None:
+        raise BebidaNaoEncontrada(f"Não existe bebida com id {produto_id}.")
+    return produto
+
+
+def ingredientes_do_pedido(
+    sessao: Session, produto_id: int, acucar_porcoes: int
+) -> dict[Item, int]:
+    linhas = repository.buscar_receita(sessao, produto_id)
+    receita = {linha.item: linha.quantidade for linha in linhas}
+    return ingredientes_necessarios(receita, acucar_porcoes)

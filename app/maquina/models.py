@@ -2,6 +2,7 @@
 
 from enum import StrEnum
 
+from pydantic import NaiveDatetime
 from sqlmodel import Field, SQLModel
 
 
@@ -19,3 +20,6 @@ class Maquina(SQLModel, table=True):
     estado: EstadoMaquina = EstadoMaquina.PRONTA
     credito_centavos: int = 0
     preparos_desde_limpeza: int = 0  # ao chegar a 30, exige limpeza (RN07)
+    # Quando o preparo atual termina (só preenchido em PREPARANDO). Com ele a
+    # máquina sabe sozinha que voltou a PRONTA, sem timer e sem ler os pedidos (RN04).
+    preparo_termina_em: NaiveDatetime | None = None

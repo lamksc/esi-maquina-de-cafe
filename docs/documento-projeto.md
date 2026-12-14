@@ -42,14 +42,15 @@ Cada módulo tem um `repository.py`:
 | Módulo | Funções do repository |
 |---|---|
 | `maquina` | `buscar_maquina`, `salvar_maquina` |
-| `produtos` | `buscar_produtos`, `buscar_receitas` |
-| `estoque` | `buscar_reservatorios` |
+| `produtos` | `buscar_produtos`, `buscar_produto`, `buscar_receitas`, `buscar_receita` |
+| `estoque` | `buscar_reservatorios`, `salvar_reservatorio` |
 | `operador` | `salvar_token`, `buscar_token` |
+| `pedidos` | `salvar_pedido`, `buscar_pedido` |
 
 Um exemplo real, em `app/maquina/service.py`, na função `inserir_credito`:
 
 ```python
-maquina = repository.buscar_maquina(sessao)
+maquina = buscar_maquina_atualizada(sessao, relogio)
 if maquina.estado not in ESTADOS_QUE_ACEITAM_CREDITO:
     raise MaquinaIndisponivel(...)
 ...
@@ -58,7 +59,7 @@ repository.salvar_maquina(sessao, maquina)
 sessao.commit()
 ```
 
-O service só contém regras: os valores aceitos, o estado da máquina e o limite de crédito. A consulta fica em `app/maquina/repository.py`:
+`buscar_maquina_atualizada` lê a máquina com `repository.buscar_maquina` e, se o tempo de preparo já passou, conclui o preparo antes de devolvê-la (a máquina volta a PRONTA, ou vai para AGUARDANDO_LIMPEZA no 30º preparo). O service só contém regras: os valores aceitos, o estado da máquina e o limite de crédito. A consulta fica em `app/maquina/repository.py`:
 
 ```python
 def buscar_maquina(sessao: Session) -> Maquina:
@@ -142,6 +143,7 @@ As próximas operações seguem o mesmo molde: os estados que aceitam pedido (`P
 
 - **Injeção de dependência:** os endpoints recebem o que precisam pelo `Depends` do FastAPI, sem criar as dependências eles mesmos. São três: `SessaoDep` (a sessão do banco, em `app/core/database.py`), `RelogioDep` (o relógio, em `app/core/relogio.py`) e `exigir_operador` (a conferência do token, em `app/operador/autenticacao.py`). Nos testes, `tests/conftest.py` troca a sessão por um SQLite em memória e o relógio por um `RelogioFalso`, que o teste adianta com `relogio.avancar(segundos)`. Assim, testar um token que expira em 1 hora não exige esperar 1 hora.
 - **Erros por categoria com um handler único:** `app/core/erros.py` define 7 categorias, uma por linha da tabela de erros do enunciado (`DadosInvalidos` → 400, `NaoAutorizado` → 401, `CreditoInsuficiente` → 402, `NaoEncontrado` → 404, `Conflito` → 409, `AcimaDaCapacidade` → 422, `Indisponivel` → 503). Cada módulo cria os seus erros herdando de uma categoria (por exemplo, `MaquinaIndisponivel(Indisponivel)`), e um único handler traduz a categoria para o status HTTP, sempre no formato `{"erro": "CODIGO", "mensagem": "..."}`. Os services não conhecem HTTP, e o `core` não depende de nenhum módulo.
+- **Uma operação na máquina por vez:** requisições simultâneas liam a máquina PRONTA antes de qualquer uma gravar, e assim vários pedidos eram aceitos com um único crédito (o mesmo acontecia com crédito, troco e cancelamento). As operações que leem e gravam a máquina usam o decorador `@uma_operacao_por_vez` (`app/core/trava.py`), que segura um `threading.RLock` da leitura até o commit. Consideramos travar no banco (por exemplo, uma coluna de versão conferida no `UPDATE`), que também valeria com vários processos, mas a API roda em um processo só e a trava em memória resolve com uma linha por operação. Os testes de `tests/integration/test_concorrencia.py` disparam requisições em paralelo contra um SQLite em arquivo.
 - **Dinheiro em centavos inteiros:** o banco guarda centavos (`int`) para evitar erros de arredondamento de `float`. A conversão para reais acontece só na API (`app/core/dinheiro.py`).
 
 ## 5. Diagrama de componentes
@@ -168,7 +170,7 @@ flowchart TB
     end
 
     subgraph pedidos [pedidos]
-        pedidos_api[api]:::futuro -.-> pedidos_service[service]:::futuro -.-> pedidos_repo[repository]:::futuro
+        pedidos_api[api] --> pedidos_service[service] --> pedidos_repo[repository]
     end
 
     subgraph relatorio [relatorio]
@@ -183,12 +185,11 @@ flowchart TB
 
     produtos_service --> estoque_service
 
-    pedidos_service -.-> maquina_service & produtos_service & estoque_service
+    pedidos_service --> maquina_service & produtos_service & estoque_service
     relatorio_service -.-> pedidos_service
     produtos_api & maquina_api & estoque_api & relatorio_api -.-> autenticacao
 
-    produtos_repo & maquina_repo & operador_repo & estoque_repo --> banco
-    pedidos_repo -.-> banco
+    produtos_repo & maquina_repo & operador_repo & estoque_repo & pedidos_repo --> banco
 
     classDef futuro stroke-dasharray: 5 5
 ```
@@ -196,10 +197,12 @@ flowchart TB
 Como ler o diagrama:
 
 - **Camadas:** dentro de cada módulo, a chamada sempre desce: api → service → repository → SQLite.
-- **Entre módulos:** a única dependência que existe hoje é `produtos.service` → `estoque.service`, usada para saber se cada bebida está disponível.
+- **Entre módulos:**
+  - `produtos.service` → `estoque.service`, para saber se cada bebida está disponível;
+  - `pedidos.service` → `produtos.service` (preço e receita), `maquina.service` (estado e crédito) e `estoque.service` (conferir e baixar os ingredientes). O pedido primeiro confere tudo e só depois muda algo, num único commit.
+  - `maquina` não depende de `pedidos`: a máquina guarda o horário em que o preparo termina e volta sozinha a PRONTA quando é consultada. Assim as setas não formam ciclo.
 - **`core`:** é usado por todos os módulos (a sessão, o relógio, os erros) e não depende de nenhum deles. Para o diagrama não ficar poluído, ele aparece sem setas, assim como o cliente HTTP, que chama todas as `api`.
 - **O que vai existir:**
-  - `pedidos.service` vai chamar `maquina.service` (estado e crédito), `produtos.service` (preço e receita) e `estoque.service` (baixar os ingredientes);
   - `relatorio.service` vai ler os pedidos pelo `pedidos.service`;
   - as rotas do operador (estoque, alteração de preço, manutenção, limpeza e relatório) vão ser protegidas por `exigir_operador`.
-- **O que não aparece:** o `estoque` já tem `service` e `repository` (usados por `produtos`), mas ainda não tem `api`. O `pedidos` já tem o model `Pedido`, mas nenhuma camada acima dele.
+- **O que não aparece:** o `estoque` já tem `service` e `repository` (usados por `produtos` e `pedidos`), mas ainda não tem `api`.
