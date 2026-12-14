@@ -1,0 +1,134 @@
+"""Requisições simultâneas não podem passar umas por cima das outras.
+
+O banco em memória do conftest usa uma conexão só, que não serve para
+requisições em paralelo. Aqui cada teste usa um SQLite em arquivo, como a API
+de verdade, e dispara várias requisições ao mesmo tempo em threads.
+"""
+
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlmodel import Session, SQLModel, create_engine, select
+
+from app.core.database import obter_sessao
+from app.core.relogio import obter_relogio
+from app.core.seed import popular_banco
+from app.estoque.models import Item, Reservatorio
+from app.main import app
+from app.maquina.models import Maquina
+from app.pedidos.models import Pedido
+
+REQUISICOES = 8
+
+
+@pytest.fixture
+def engine_em_arquivo(tmp_path):
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'maquina.db'}", connect_args={"check_same_thread": False}
+    )
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as sessao:
+        popular_banco(sessao)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def cliente_em_arquivo(engine_em_arquivo, relogio) -> Iterator[TestClient]:
+    def sessao_de_teste() -> Iterator[Session]:
+        with Session(engine_em_arquivo) as sessao:
+            yield sessao
+
+    app.dependency_overrides[obter_sessao] = sessao_de_teste
+    app.dependency_overrides[obter_relogio] = lambda: relogio
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def ao_mesmo_tempo(requisicao, vezes: int = REQUISICOES) -> list:
+    """Roda a requisição em várias threads, todas largando juntas."""
+    largada = Barrier(vezes)
+
+    def rodar(_):
+        largada.wait()
+        return requisicao()
+
+    with ThreadPoolExecutor(max_workers=vezes) as executor:
+        return list(executor.map(rodar, range(vezes)))
+
+
+def ler(engine, modelo):
+    with Session(engine) as sessao:
+        return sessao.exec(select(modelo)).all()
+
+
+def test_pedidos_simultaneos_aceitam_um_so(cliente_em_arquivo, engine_em_arquivo):
+    cliente_em_arquivo.post("/credito", json={"valor": 10})
+
+    respostas = ao_mesmo_tempo(
+        lambda: cliente_em_arquivo.post("/pedidos", json={"produto_id": 1, "acucar": 0})
+    )
+
+    codigos = sorted(resposta.status_code for resposta in respostas)
+    assert codigos == [201] + [409] * (REQUISICOES - 1)
+    assert len(ler(engine_em_arquivo, Pedido)) == 1
+    assert ler(engine_em_arquivo, Maquina)[0].credito_centavos == 600
+    copos = [r for r in ler(engine_em_arquivo, Reservatorio) if r.item == Item.COPO]
+    assert copos[0].atual == 49
+
+
+def test_creditos_simultaneos_somam_todos(cliente_em_arquivo, engine_em_arquivo):
+    ao_mesmo_tempo(lambda: cliente_em_arquivo.post("/credito", json={"valor": 5}))
+
+    assert ler(engine_em_arquivo, Maquina)[0].credito_centavos == REQUISICOES * 500
+
+
+def test_trocos_simultaneos_devolvem_o_credito_uma_vez_so(cliente_em_arquivo):
+    cliente_em_arquivo.post("/credito", json={"valor": 10})
+
+    respostas = ao_mesmo_tempo(lambda: cliente_em_arquivo.post("/troco"))
+
+    devolvido = sum(resposta.json()["valor_devolvido"] for resposta in respostas)
+    assert devolvido == 10.0
+
+
+def test_cancelamentos_simultaneos_estornam_uma_vez_so(cliente_em_arquivo, engine_em_arquivo):
+    cliente_em_arquivo.post("/credito", json={"valor": 10})
+    cliente_em_arquivo.post("/pedidos", json={"produto_id": 4, "acucar": 0})
+
+    respostas = ao_mesmo_tempo(lambda: cliente_em_arquivo.post("/pedidos/1/cancelar"))
+
+    codigos = sorted(resposta.status_code for resposta in respostas)
+    assert codigos == [200] + [409] * (REQUISICOES - 1)
+    assert ler(engine_em_arquivo, Maquina)[0].credito_centavos == 1000
+
+
+def test_status_simultaneo_ao_pedido_nao_desfaz_o_preparo(
+    cliente_em_arquivo, engine_em_arquivo, relogio
+):
+    """O /status grava a conclusão do preparo; não pode apagar um preparo novo."""
+    cliente_em_arquivo.post("/credito", json={"valor": 20})
+    cliente_em_arquivo.post("/pedidos", json={"produto_id": 1, "acucar": 0})
+    relogio.avancar(5)  # o primeiro preparo acabou, mas ninguém gravou isso ainda
+
+    def status_ou_pedido(indice):
+        if indice == 0:
+            return cliente_em_arquivo.post("/pedidos", json={"produto_id": 1, "acucar": 0})
+        return cliente_em_arquivo.get("/status")
+
+    largada = Barrier(REQUISICOES)
+
+    def rodar(indice):
+        largada.wait()
+        return status_ou_pedido(indice)
+
+    with ThreadPoolExecutor(max_workers=REQUISICOES) as executor:
+        respostas = list(executor.map(rodar, range(REQUISICOES)))
+
+    assert respostas[0].status_code == 201
+    maquina = ler(engine_em_arquivo, Maquina)[0]
+    assert maquina.estado == "PREPARANDO"
+    assert maquina.preparos_desde_limpeza == 1
