@@ -5,6 +5,7 @@ from sqlmodel import Session
 from app.core.dinheiro import formatar_reais
 from app.core.erros import CreditoInsuficiente
 from app.core.relogio import Relogio
+from app.core.trava import uma_operacao_por_vez
 from app.maquina import repository
 from app.maquina.erros import (
     LimiteDeCreditoExcedido,
@@ -49,12 +50,14 @@ def buscar_maquina_atualizada(sessao: Session, relogio: Relogio) -> Maquina:
     return maquina
 
 
+@uma_operacao_por_vez
 def consultar_maquina(sessao: Session, relogio: Relogio) -> Maquina:
     maquina = buscar_maquina_atualizada(sessao, relogio)
     sessao.commit()  # grava a conclusão do preparo, se houve
     return maquina
 
 
+@uma_operacao_por_vez
 def inserir_credito(sessao: Session, relogio: Relogio, valor_centavos: int) -> int:
     if valor_centavos not in VALORES_ACEITOS_CENTAVOS:
         aceitos = ", ".join(formatar_reais(valor) for valor in VALORES_ACEITOS_CENTAVOS)
@@ -79,6 +82,7 @@ def inserir_credito(sessao: Session, relogio: Relogio, valor_centavos: int) -> i
     return novo_credito
 
 
+@uma_operacao_por_vez
 def devolver_troco(sessao: Session) -> int:
     maquina = repository.buscar_maquina(sessao)
     valor_devolvido = maquina.credito_centavos

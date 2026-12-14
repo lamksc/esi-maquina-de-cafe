@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from sqlmodel import Session
 
 from app.core.relogio import Relogio
+from app.core.trava import uma_operacao_por_vez
 from app.estoque import service as estoque_service
 from app.maquina import service as maquina_service
 from app.pedidos import repository
@@ -54,6 +55,7 @@ def montar_consulta(sessao: Session, pedido: Pedido, agora: datetime) -> PedidoC
     )
 
 
+@uma_operacao_por_vez
 def criar_pedido(
     sessao: Session, relogio: Relogio, produto_id: int, acucar_porcoes: int
 ) -> tuple[PedidoConsultado, int]:
@@ -94,6 +96,7 @@ def consultar_pedido(sessao: Session, relogio: Relogio, pedido_id: int) -> Pedid
     return montar_consulta(sessao, buscar_pedido(sessao, pedido_id), relogio.agora())
 
 
+@uma_operacao_por_vez
 def cancelar_pedido(
     sessao: Session, relogio: Relogio, pedido_id: int
 ) -> tuple[PedidoConsultado, int]:
