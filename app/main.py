@@ -15,6 +15,7 @@ from app.estoque import models as _modelos_estoque  # noqa: F401
 from app.estoque.api import router as estoque_router
 from app.maquina import models as _modelos_maquina  # noqa: F401
 from app.maquina.api import router as maquina_router
+from app.maquina.api import router_operador as maquina_operador_router
 from app.operador import models as _modelos_operador  # noqa: F401
 from app.operador.api import router as operador_router
 from app.pedidos import models as _modelos_pedidos  # noqa: F401
@@ -47,6 +48,7 @@ app.include_router(pedidos_router)
 app.include_router(operador_router)
 app.include_router(estoque_router)
 app.include_router(produtos_operador_router)
+app.include_router(maquina_operador_router)
 
 
 @app.get("/", include_in_schema=False)
