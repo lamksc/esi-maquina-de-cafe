@@ -42,9 +42,10 @@ Cada módulo tem um `repository.py`:
 | Módulo | Funções do repository |
 |---|---|
 | `maquina` | `buscar_maquina`, `salvar_maquina` |
-| `produtos` | `buscar_produtos`, `buscar_receitas` |
-| `estoque` | `buscar_reservatorios` |
+| `produtos` | `buscar_produtos`, `buscar_produto`, `buscar_receitas`, `buscar_receita` |
+| `estoque` | `buscar_reservatorios`, `salvar_reservatorio` |
 | `operador` | `salvar_token`, `buscar_token` |
+| `pedidos` | `salvar_pedido`, `buscar_pedido` |
 
 Um exemplo real, em `app/maquina/service.py`, na função `inserir_credito`:
 
@@ -168,7 +169,7 @@ flowchart TB
     end
 
     subgraph pedidos [pedidos]
-        pedidos_api[api]:::futuro -.-> pedidos_service[service]:::futuro -.-> pedidos_repo[repository]:::futuro
+        pedidos_api[api] --> pedidos_service[service] --> pedidos_repo[repository]
     end
 
     subgraph relatorio [relatorio]
@@ -183,12 +184,11 @@ flowchart TB
 
     produtos_service --> estoque_service
 
-    pedidos_service -.-> maquina_service & produtos_service & estoque_service
+    pedidos_service --> maquina_service & produtos_service & estoque_service
     relatorio_service -.-> pedidos_service
     produtos_api & maquina_api & estoque_api & relatorio_api -.-> autenticacao
 
-    produtos_repo & maquina_repo & operador_repo & estoque_repo --> banco
-    pedidos_repo -.-> banco
+    produtos_repo & maquina_repo & operador_repo & estoque_repo & pedidos_repo --> banco
 
     classDef futuro stroke-dasharray: 5 5
 ```
@@ -196,10 +196,12 @@ flowchart TB
 Como ler o diagrama:
 
 - **Camadas:** dentro de cada módulo, a chamada sempre desce: api → service → repository → SQLite.
-- **Entre módulos:** a única dependência que existe hoje é `produtos.service` → `estoque.service`, usada para saber se cada bebida está disponível.
+- **Entre módulos:**
+  - `produtos.service` → `estoque.service`, para saber se cada bebida está disponível;
+  - `pedidos.service` → `produtos.service` (preço e receita), `maquina.service` (estado e crédito) e `estoque.service` (conferir e baixar os ingredientes). O pedido primeiro confere tudo e só depois muda algo, num único commit.
+  - `maquina` não depende de `pedidos`: a máquina guarda o horário em que o preparo termina e volta sozinha a PRONTA quando é consultada. Assim as setas não formam ciclo.
 - **`core`:** é usado por todos os módulos (a sessão, o relógio, os erros) e não depende de nenhum deles. Para o diagrama não ficar poluído, ele aparece sem setas, assim como o cliente HTTP, que chama todas as `api`.
 - **O que vai existir:**
-  - `pedidos.service` vai chamar `maquina.service` (estado e crédito), `produtos.service` (preço e receita) e `estoque.service` (baixar os ingredientes);
   - `relatorio.service` vai ler os pedidos pelo `pedidos.service`;
   - as rotas do operador (estoque, alteração de preço, manutenção, limpeza e relatório) vão ser protegidas por `exigir_operador`.
-- **O que não aparece:** o `estoque` já tem `service` e `repository` (usados por `produtos`), mas ainda não tem `api`. O `pedidos` já tem o model `Pedido`, mas nenhuma camada acima dele.
+- **O que não aparece:** o `estoque` já tem `service` e `repository` (usados por `produtos` e `pedidos`), mas ainda não tem `api`.
