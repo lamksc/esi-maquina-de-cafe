@@ -13,12 +13,13 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine, select
 
+from app.core import config
 from app.core.database import obter_sessao
 from app.core.relogio import obter_relogio
 from app.core.seed import popular_banco
 from app.estoque.models import Item, Reservatorio
 from app.main import app
-from app.maquina.models import Maquina
+from app.maquina.models import EstadoMaquina, Maquina
 from app.pedidos.models import Pedido
 
 REQUISICOES = 8
@@ -132,3 +133,31 @@ def test_status_simultaneo_ao_pedido_nao_desfaz_o_preparo(
     maquina = ler(engine_em_arquivo, Maquina)[0]
     assert maquina.estado == "PREPARANDO"
     assert maquina.preparos_desde_limpeza == 1
+
+
+def test_reabastecimentos_simultaneos_somam_todos(cliente_em_arquivo, engine_em_arquivo):
+    with Session(engine_em_arquivo) as sessao:
+        maquina = sessao.exec(select(Maquina)).one()
+        maquina.estado = EstadoMaquina.MANUTENCAO
+        sessao.add(maquina)
+        agua = sessao.exec(select(Reservatorio).where(Reservatorio.item == Item.AGUA)).one()
+        agua.atual = 0
+        sessao.add(agua)
+        sessao.commit()
+    login = cliente_em_arquivo.post(
+        "/operador/login",
+        json={"usuario": config.OPERADOR_USUARIO, "senha": config.OPERADOR_SENHA},
+    )
+    cabecalho = {"Authorization": f"Bearer {login.json()['token']}"}
+
+    respostas = ao_mesmo_tempo(
+        lambda: cliente_em_arquivo.post(
+            "/operador/estoque/reabastecer",
+            json={"item": "agua", "quantidade": 100},
+            headers=cabecalho,
+        )
+    )
+
+    assert all(resposta.status_code == 200 for resposta in respostas)
+    agua = [r for r in ler(engine_em_arquivo, Reservatorio) if r.item == Item.AGUA]
+    assert agua[0].atual == REQUISICOES * 100

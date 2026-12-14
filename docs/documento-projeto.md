@@ -43,7 +43,7 @@ Cada módulo tem um `repository.py`:
 |---|---|
 | `maquina` | `buscar_maquina`, `salvar_maquina` |
 | `produtos` | `buscar_produtos`, `buscar_produto`, `buscar_receitas`, `buscar_receita` |
-| `estoque` | `buscar_reservatorios`, `salvar_reservatorio` |
+| `estoque` | `buscar_reservatorios`, `buscar_reservatorio`, `salvar_reservatorio` |
 | `operador` | `salvar_token`, `buscar_token` |
 | `pedidos` | `salvar_pedido`, `buscar_pedido` |
 
@@ -166,7 +166,7 @@ flowchart TB
     end
 
     subgraph estoque [estoque]
-        estoque_api[api]:::futuro -.-> estoque_service[service] --> estoque_repo[repository]
+        estoque_api[api] --> estoque_service[service] --> estoque_repo[repository]
     end
 
     subgraph pedidos [pedidos]
@@ -184,10 +184,12 @@ flowchart TB
     banco[(SQLite)]
 
     produtos_service --> estoque_service
+    estoque_service --> maquina_service
 
     pedidos_service --> maquina_service & produtos_service & estoque_service
     relatorio_service -.-> pedidos_service
-    produtos_api & maquina_api & estoque_api & relatorio_api -.-> autenticacao
+    estoque_api --> autenticacao
+    produtos_api & maquina_api & relatorio_api -.-> autenticacao
 
     produtos_repo & maquina_repo & operador_repo & estoque_repo & pedidos_repo --> banco
 
@@ -199,10 +201,10 @@ Como ler o diagrama:
 - **Camadas:** dentro de cada módulo, a chamada sempre desce: api → service → repository → SQLite.
 - **Entre módulos:**
   - `produtos.service` → `estoque.service`, para saber se cada bebida está disponível;
+  - `estoque.service` → `maquina.service`, para conferir se a máquina está em manutenção antes de reabastecer (RN09);
   - `pedidos.service` → `produtos.service` (preço e receita), `maquina.service` (estado e crédito) e `estoque.service` (conferir e baixar os ingredientes). O pedido primeiro confere tudo e só depois muda algo, num único commit.
   - `maquina` não depende de `pedidos`: a máquina guarda o horário em que o preparo termina e volta sozinha a PRONTA quando é consultada. Assim as setas não formam ciclo.
 - **`core`:** é usado por todos os módulos (a sessão, o relógio, os erros) e não depende de nenhum deles. Para o diagrama não ficar poluído, ele aparece sem setas, assim como o cliente HTTP, que chama todas as `api`.
 - **O que vai existir:**
   - `relatorio.service` vai ler os pedidos pelo `pedidos.service`;
-  - as rotas do operador (estoque, alteração de preço, manutenção, limpeza e relatório) vão ser protegidas por `exigir_operador`.
-- **O que não aparece:** o `estoque` já tem `service` e `repository` (usados por `produtos` e `pedidos`), mas ainda não tem `api`.
+  - as rotas do operador que faltam (alteração de preço, manutenção, limpeza e relatório) vão ser protegidas por `exigir_operador`, como as do estoque já são.

@@ -55,7 +55,7 @@ def test_fluxo_completo_do_enunciado(cliente, relogio):
     assert cliente.post("/troco").json() == {"valor_devolvido": 3.5, "credito": 0.0}
 
 
-@pytest.mark.parametrize("acucar", [-1, 4, "muito"])
+@pytest.mark.parametrize("acucar", [-1, 4, "muito", True, "2", 2.0])
 def test_acucar_fora_de_0_a_3_responde_400(cliente, acucar):
     cliente.post("/credito", json={"valor": 10})
 
@@ -203,3 +203,13 @@ def test_maior_produto_id_aceito_chega_ao_service(cliente):
 
     assert resposta.status_code == 404
     assert resposta.json()["erro"] == "BEBIDA_NAO_ENCONTRADA"
+
+
+@pytest.mark.parametrize("produto_id", [True, "1", 1.0])
+def test_produto_id_que_nao_e_inteiro_do_json_responde_400(cliente, produto_id):
+    cliente.post("/credito", json={"valor": 10})
+
+    resposta = cliente.post("/pedidos", json={"produto_id": produto_id, "acucar": 0})
+
+    assert resposta.status_code == 400
+    assert resposta.json()["erro"] == "DADOS_INVALIDOS"

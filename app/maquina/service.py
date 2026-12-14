@@ -9,6 +9,7 @@ from app.core.trava import uma_operacao_por_vez
 from app.maquina import repository
 from app.maquina.erros import (
     LimiteDeCreditoExcedido,
+    MaquinaForaDeManutencao,
     MaquinaIndisponivel,
     MaquinaOcupada,
     ValorNaoAceito,
@@ -136,3 +137,12 @@ def cancelar_preparo(sessao: Session, estorno_centavos: int) -> int:
     maquina.preparo_termina_em = None
     repository.salvar_maquina(sessao, maquina)
     return maquina.credito_centavos
+
+
+def verificar_em_manutencao(sessao: Session, relogio: Relogio) -> None:
+    """Confere se a máquina está em MANUTENCAO, como pede o reabastecimento (RN09)."""
+    maquina = buscar_maquina_atualizada(sessao, relogio)
+    if maquina.estado != EstadoMaquina.MANUTENCAO:
+        raise MaquinaForaDeManutencao(
+            f"A máquina está em {maquina.estado}. Entre em manutenção antes de reabastecer."
+        )
