@@ -1,6 +1,13 @@
 from decimal import Decimal
 
-from app.core.dinheiro import centavos_para_reais, formatar_reais, reais_para_centavos
+import pytest
+
+from app.core.dinheiro import (
+    centavos_para_reais,
+    formatar_reais,
+    reais_para_centavos,
+    recusar_texto,
+)
 
 
 def test_centavos_para_reais():
@@ -20,3 +27,13 @@ def test_formatar_reais_usa_virgula_e_dois_digitos():
 
 def test_formatar_reais_negativo():
     assert formatar_reais(-50) == "-R$ 0,50"
+
+
+@pytest.mark.parametrize("valor", [6.5, 7, Decimal("6.50")])
+def test_recusar_texto_deixa_passar_numeros(valor):
+    assert recusar_texto(valor) == valor
+
+
+def test_recusar_texto_recusa_texto():
+    with pytest.raises(ValueError, match="texto"):
+        recusar_texto("6.50")

@@ -7,6 +7,7 @@ de verdade, e dispara várias requisições ao mesmo tempo em threads.
 
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from queue import Queue
 from threading import Barrier
 
 import pytest
@@ -21,6 +22,7 @@ from app.estoque.models import Item, Reservatorio
 from app.main import app
 from app.maquina.models import EstadoMaquina, Maquina
 from app.pedidos.models import Pedido
+from app.produtos.models import Produto
 
 REQUISICOES = 8
 
@@ -161,3 +163,29 @@ def test_reabastecimentos_simultaneos_somam_todos(cliente_em_arquivo, engine_em_
     assert all(resposta.status_code == 200 for resposta in respostas)
     agua = [r for r in ler(engine_em_arquivo, Reservatorio) if r.item == Item.AGUA]
     assert agua[0].atual == REQUISICOES * 100
+
+
+def test_alteracoes_de_preco_simultaneas_formam_uma_sequencia(
+    cliente_em_arquivo, engine_em_arquivo
+):
+    """Cada alteração vê como preço anterior o que a alteração de antes gravou."""
+    login = cliente_em_arquivo.post(
+        "/operador/login",
+        json={"usuario": config.OPERADOR_USUARIO, "senha": config.OPERADOR_SENHA},
+    )
+    cabecalho = {"Authorization": f"Bearer {login.json()['token']}"}
+    precos_novos = Queue()
+    for reais in range(1, REQUISICOES + 1):
+        precos_novos.put(reais)
+
+    respostas = ao_mesmo_tempo(
+        lambda: cliente_em_arquivo.put(
+            "/operador/produtos/4/preco", json={"preco": precos_novos.get()}, headers=cabecalho
+        )
+    )
+
+    assert all(resposta.status_code == 200 for resposta in respostas)
+    anteriores = [resposta.json()["preco_anterior"] for resposta in respostas]
+    novos = {resposta.json()["preco"] for resposta in respostas}
+    final = next(p for p in ler(engine_em_arquivo, Produto) if p.id == 4).preco_centavos / 100
+    assert sorted(anteriores) == sorted({6.5} | (novos - {final}))

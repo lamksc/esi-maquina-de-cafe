@@ -2,8 +2,10 @@ import pytest
 from sqlmodel import select
 
 from app.estoque.models import Item, Reservatorio
-from app.produtos.erros import BebidaNaoEncontrada
+from app.produtos.erros import BebidaNaoEncontrada, PrecoInvalido
+from app.produtos.models import Produto
 from app.produtos.service import (
+    alterar_preco,
     buscar_bebida,
     esta_disponivel,
     ingredientes_do_pedido,
@@ -115,3 +117,41 @@ def test_buscar_bebida_existente(sessao):
 def test_buscar_bebida_inexistente(sessao, produto_id):
     with pytest.raises(BebidaNaoEncontrada):
         buscar_bebida(sessao, produto_id)
+
+
+# --- Alterar preço (RN10) ---
+
+
+def test_alterar_preco_grava_e_devolve_o_preco_anterior(sessao):
+    alterado = alterar_preco(sessao, produto_id=4, preco_centavos=700)
+
+    assert alterado.nome == "Cappuccino"
+    assert alterado.preco_anterior_centavos == 650
+    assert alterado.preco_centavos == 700
+    sessao.expire_all()
+    assert sessao.get(Produto, 4).preco_centavos == 700
+
+
+def test_alterar_preco_so_muda_a_bebida_escolhida(sessao):
+    alterar_preco(sessao, produto_id=4, preco_centavos=700)
+
+    precos = {bebida.id: bebida.preco_centavos for bebida in listar_cardapio(sessao)}
+    assert precos == {1: 400, 2: 450, 3: 600, 4: 700, 5: 700}
+
+
+def test_preco_de_um_centavo_e_aceito(sessao):
+    assert alterar_preco(sessao, produto_id=1, preco_centavos=1).preco_centavos == 1
+
+
+@pytest.mark.parametrize("preco_centavos", [0, -1, -650])
+def test_preco_que_nao_e_maior_que_zero_e_recusado(sessao, preco_centavos):
+    with pytest.raises(PrecoInvalido, match="maior que zero"):
+        alterar_preco(sessao, produto_id=4, preco_centavos=preco_centavos)
+
+    sessao.expire_all()
+    assert sessao.get(Produto, 4).preco_centavos == 650
+
+
+def test_alterar_preco_de_bebida_inexistente(sessao):
+    with pytest.raises(BebidaNaoEncontrada, match="99"):
+        alterar_preco(sessao, produto_id=99, preco_centavos=700)
