@@ -55,6 +55,16 @@ def test_fluxo_completo_do_enunciado(cliente, relogio):
     assert cliente.post("/troco").json() == {"valor_devolvido": 3.5, "credito": 0.0}
 
 
+@pytest.mark.parametrize("acucar", [0, 3])
+def test_acucar_nos_limites_de_0_e_3_e_aceito(cliente, acucar):
+    cliente.post("/credito", json={"valor": 5})
+
+    resposta = cliente.post("/pedidos", json={"produto_id": 1, "acucar": acucar})
+
+    assert resposta.status_code == 201
+    assert resposta.json()["acucar"] == acucar
+
+
 @pytest.mark.parametrize("acucar", [-1, 4, "muito", True, "2", 2.0])
 def test_acucar_fora_de_0_a_3_responde_400(cliente, acucar):
     cliente.post("/credito", json={"valor": 10})
