@@ -12,7 +12,7 @@ Implementou os pedidos com cancelamento, o estoque e o reabastecimento do operad
 
 ## Luís Guilherme Hitoshi Kanazawa (14747868)
 
-Implementou o relatório de vendas por período, com testes de unidade e de integração.
+Implementou o relatório de vendas por período (RN12), com a consulta ao banco e testes de unidade e de integração, e atualizou o diagrama de componentes.
 
 ## Marcos Ryoiti Kurosawa (14758871)
 
