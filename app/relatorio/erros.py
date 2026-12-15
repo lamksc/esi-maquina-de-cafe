@@ -1,11 +1,7 @@
-from app.core.erros import DadosInvalidos, NaoAutorizado, NaoEncontrado
+"""Erros do relatório de vendas."""
+
+from app.core.erros import DadosInvalidos
 
 
 class PeriodoInvalido(DadosInvalidos):
     codigo = "PERIODO_INVALIDO"
-
-class AcessoNegado(NaoAutorizado):
-    codigo = "ACESSO_NEGADO"
-
-class NenhumResultado(NaoEncontrado):
-    codigo = "NENHUM_RESULTADO"
