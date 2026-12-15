@@ -9,7 +9,9 @@ from app.core.trava import uma_operacao_por_vez
 from app.maquina import repository
 from app.maquina.erros import (
     LimiteDeCreditoExcedido,
+    MaquinaForaDeManutencao,
     MaquinaIndisponivel,
+    MaquinaJaEmManutencao,
     MaquinaOcupada,
     ValorNaoAceito,
 )
@@ -20,6 +22,18 @@ LIMITE_DE_CREDITO_CENTAVOS = 5000
 PREPAROS_ATE_A_LIMPEZA = 30  # RN07
 # Durante o preparo o cliente pode ir inserindo crédito para a próxima bebida.
 ESTADOS_QUE_ACEITAM_CREDITO = (EstadoMaquina.PRONTA, EstadoMaquina.PREPARANDO)
+# RN08: não dá para entrar em manutenção no meio de um preparo.
+ESTADOS_QUE_ENTRAM_EM_MANUTENCAO = (EstadoMaquina.PRONTA, EstadoMaquina.AGUARDANDO_LIMPEZA)
+
+
+def limpeza_pendente(maquina: Maquina) -> bool:
+    """Se a máquina já chegou aos 30 preparos sem limpeza (RN07)."""
+    return maquina.preparos_desde_limpeza >= PREPAROS_ATE_A_LIMPEZA
+
+
+def estado_fora_da_manutencao(maquina: Maquina) -> EstadoMaquina:
+    """Para onde a máquina vai quando não há preparo nem manutenção (RN07, RN08)."""
+    return EstadoMaquina.AGUARDANDO_LIMPEZA if limpeza_pendente(maquina) else EstadoMaquina.PRONTA
 
 
 def concluir_preparo_se_terminou(maquina: Maquina, agora: datetime) -> bool:
@@ -35,10 +49,7 @@ def concluir_preparo_se_terminou(maquina: Maquina, agora: datetime) -> bool:
 
     maquina.preparo_termina_em = None
     maquina.preparos_desde_limpeza += 1
-    if maquina.preparos_desde_limpeza >= PREPAROS_ATE_A_LIMPEZA:
-        maquina.estado = EstadoMaquina.AGUARDANDO_LIMPEZA
-    else:
-        maquina.estado = EstadoMaquina.PRONTA
+    maquina.estado = estado_fora_da_manutencao(maquina)
     return True
 
 
@@ -136,3 +147,59 @@ def cancelar_preparo(sessao: Session, estorno_centavos: int) -> int:
     maquina.preparo_termina_em = None
     repository.salvar_maquina(sessao, maquina)
     return maquina.credito_centavos
+
+
+def exigir_manutencao(maquina: Maquina, operacao: str) -> None:
+    if maquina.estado != EstadoMaquina.MANUTENCAO:
+        raise MaquinaForaDeManutencao(
+            f"A máquina está em {maquina.estado}. Entre em manutenção antes de {operacao}."
+        )
+
+
+def verificar_em_manutencao(sessao: Session, relogio: Relogio) -> None:
+    """Confere se a máquina está em MANUTENCAO, como pede o reabastecimento (RN09)."""
+    exigir_manutencao(buscar_maquina_atualizada(sessao, relogio), "reabastecer")
+
+
+@uma_operacao_por_vez
+def entrar_em_manutencao(sessao: Session, relogio: Relogio) -> Maquina:
+    """Põe a máquina em MANUTENCAO, a partir de PRONTA ou AGUARDANDO_LIMPEZA (RN08)."""
+    maquina = buscar_maquina_atualizada(sessao, relogio)  # um preparo que acabou libera
+    if maquina.estado == EstadoMaquina.MANUTENCAO:
+        raise MaquinaJaEmManutencao("A máquina já está em MANUTENCAO.")
+    if maquina.estado not in ESTADOS_QUE_ENTRAM_EM_MANUTENCAO:
+        raise MaquinaOcupada(
+            "A máquina está preparando uma bebida. Espere terminar para entrar em manutenção."
+        )
+
+    maquina.estado = EstadoMaquina.MANUTENCAO
+    repository.salvar_maquina(sessao, maquina)
+    sessao.commit()
+    return maquina
+
+
+@uma_operacao_por_vez
+def sair_da_manutencao(sessao: Session, relogio: Relogio) -> Maquina:
+    """Volta a PRONTA, ou a AGUARDANDO_LIMPEZA se a limpeza ainda estiver pendente (RN08)."""
+    maquina = buscar_maquina_atualizada(sessao, relogio)
+    if maquina.estado != EstadoMaquina.MANUTENCAO:
+        raise MaquinaForaDeManutencao(
+            f"A máquina está em {maquina.estado}, e não em MANUTENCAO."
+        )
+
+    maquina.estado = estado_fora_da_manutencao(maquina)
+    repository.salvar_maquina(sessao, maquina)
+    sessao.commit()
+    return maquina
+
+
+@uma_operacao_por_vez
+def registrar_limpeza(sessao: Session, relogio: Relogio) -> Maquina:
+    """Zera o contador de preparos (RN07). A máquina continua em MANUTENCAO até o operador sair."""
+    maquina = buscar_maquina_atualizada(sessao, relogio)
+    exigir_manutencao(maquina, "registrar a limpeza")
+
+    maquina.preparos_desde_limpeza = 0
+    repository.salvar_maquina(sessao, maquina)
+    sessao.commit()
+    return maquina

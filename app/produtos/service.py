@@ -3,10 +3,12 @@ from dataclasses import dataclass
 
 from sqlmodel import Session
 
+from app.core.dinheiro import formatar_reais
+from app.core.trava import uma_operacao_por_vez
 from app.estoque import service as estoque_service
 from app.estoque.models import Item
 from app.produtos import repository
-from app.produtos.erros import BebidaNaoEncontrada
+from app.produtos.erros import BebidaNaoEncontrada, PrecoInvalido
 from app.produtos.models import Produto
 
 COPOS_POR_BEBIDA = 1
@@ -20,6 +22,14 @@ class BebidaDoCardapio:
     preco_centavos: int
     preparo_seg: int
     disponivel: bool
+
+
+@dataclass(frozen=True)
+class PrecoAlterado:
+    id: int
+    nome: str
+    preco_anterior_centavos: int
+    preco_centavos: int
 
 
 def ingredientes_necessarios(receita: dict[Item, int], acucar_porcoes: int) -> dict[Item, int]:
@@ -72,3 +82,26 @@ def ingredientes_do_pedido(
     linhas = repository.buscar_receita(sessao, produto_id)
     receita = {linha.item: linha.quantidade for linha in linhas}
     return ingredientes_necessarios(receita, acucar_porcoes)
+
+
+# Com a trava, um pedido simultâneo cobra o preço antigo ou o novo, nunca uma mistura,
+# e cada alteração vê como preço anterior o que a alteração de antes gravou.
+@uma_operacao_por_vez
+def alterar_preco(sessao: Session, produto_id: int, preco_centavos: int) -> PrecoAlterado:
+    """Troca o preço de uma bebida (RN10). Pedidos já feitos guardam o preço que pagaram."""
+    if preco_centavos <= 0:
+        raise PrecoInvalido(
+            f"O preço deve ser maior que zero, e não {formatar_reais(preco_centavos)}."
+        )
+
+    produto = buscar_bebida(sessao, produto_id)
+    preco_anterior = produto.preco_centavos
+    produto.preco_centavos = preco_centavos
+    repository.salvar_produto(sessao, produto)
+    sessao.commit()
+    return PrecoAlterado(
+        id=produto.id,
+        nome=produto.nome,
+        preco_anterior_centavos=preco_anterior,
+        preco_centavos=preco_centavos,
+    )

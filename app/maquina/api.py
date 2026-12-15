@@ -1,15 +1,24 @@
 from decimal import Decimal
+from enum import StrEnum
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from app.core.database import SessaoDep
 from app.core.dinheiro import centavos_para_reais, reais_para_centavos
+from app.core.erros import respostas_de_erro
 from app.core.relogio import RelogioDep
 from app.maquina import service
-from app.maquina.models import EstadoMaquina
+from app.maquina.models import EstadoMaquina, Maquina
+from app.operador.autenticacao import exigir_operador
 
 router = APIRouter(tags=["Máquina"])
+router_operador = APIRouter(
+    prefix="/operador",
+    tags=["Operador"],
+    dependencies=[Depends(exigir_operador)],
+    responses=respostas_de_erro({401: "Token ausente, inválido ou expirado"}),
+)
 
 
 class StatusResposta(BaseModel):
@@ -54,3 +63,56 @@ def inserir_credito(
 def devolver_troco(sessao: SessaoDep) -> TrocoResposta:
     valor_devolvido = service.devolver_troco(sessao)
     return TrocoResposta(valor_devolvido=centavos_para_reais(valor_devolvido), credito=0.0)
+
+
+class AcaoManutencao(StrEnum):
+    ENTRAR = "entrar"
+    SAIR = "sair"
+
+
+class PedidoDeManutencao(BaseModel):
+    acao: AcaoManutencao = Field(examples=[AcaoManutencao.ENTRAR])
+
+
+class MaquinaDoOperadorResposta(BaseModel):
+    estado: EstadoMaquina
+    preparos_desde_limpeza: int = Field(description="Preparos concluídos desde a última limpeza")
+    limpeza_pendente: bool = Field(description="Se já chegou aos 30 preparos sem limpeza (RN07)")
+
+
+def para_resposta_do_operador(maquina: Maquina) -> MaquinaDoOperadorResposta:
+    return MaquinaDoOperadorResposta(
+        estado=maquina.estado,
+        preparos_desde_limpeza=maquina.preparos_desde_limpeza,
+        limpeza_pendente=service.limpeza_pendente(maquina),
+    )
+
+
+@router_operador.post(
+    "/manutencao",
+    response_model=MaquinaDoOperadorResposta,
+    responses=respostas_de_erro(
+        {
+            400: 'Ação diferente de "entrar" ou "sair"',
+            409: "Entrar com a máquina preparando ou já em MANUTENCAO, "
+            "ou sair com ela fora de MANUTENCAO (RN08)",
+        }
+    ),
+)
+def manutencao(
+    pedido: PedidoDeManutencao, sessao: SessaoDep, relogio: RelogioDep
+) -> MaquinaDoOperadorResposta:
+    if pedido.acao == AcaoManutencao.ENTRAR:
+        maquina = service.entrar_em_manutencao(sessao, relogio)
+    else:
+        maquina = service.sair_da_manutencao(sessao, relogio)
+    return para_resposta_do_operador(maquina)
+
+
+@router_operador.post(
+    "/limpeza",
+    response_model=MaquinaDoOperadorResposta,
+    responses=respostas_de_erro({409: "A máquina não está em MANUTENCAO (RN07)"}),
+)
+def limpeza(sessao: SessaoDep, relogio: RelogioDep) -> MaquinaDoOperadorResposta:
+    return para_resposta_do_operador(service.registrar_limpeza(sessao, relogio))

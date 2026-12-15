@@ -107,3 +107,31 @@ def test_rota_inexistente_da_api_real_vem_no_nosso_formato():
 
     assert resposta.status_code == 404
     assert resposta.json()["erro"] == "ROTA_NAO_ENCONTRADA"
+
+
+def operacoes_do_swagger(app_fastapi: FastAPI):
+    for caminho in app_fastapi.openapi()["paths"].values():
+        yield from caminho.values()
+
+
+def test_swagger_nao_mostra_o_422_automatico_do_fastapi():
+    """A validação responde 400, então o "Validation Error" do FastAPI não vale aqui."""
+    respostas = app_teste.openapi()["paths"]["/corpo"]["post"]["responses"]
+
+    assert "422" not in respostas
+
+
+def test_nenhuma_rota_da_api_real_mostra_validation_error():
+    descricoes = [
+        resposta["description"]
+        for operacao in operacoes_do_swagger(app_real)
+        for resposta in operacao["responses"].values()
+    ]
+
+    assert "Validation Error" not in descricoes
+
+
+def test_422_declarado_pela_rota_continua_no_swagger():
+    reabastecer = app_real.openapi()["paths"]["/operador/estoque/reabastecer"]["post"]
+
+    assert "capacidade" in reabastecer["responses"]["422"]["description"]

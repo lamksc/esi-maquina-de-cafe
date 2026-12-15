@@ -17,10 +17,13 @@ PedidoId = Annotated[int, Path(ge=1, le=MAIOR_ID, description="Id do pedido")]
 
 
 class NovoPedido(BaseModel):
+    # strict: só número inteiro do JSON; true, "1" e 1.0 respondem 400.
     produto_id: int = Field(
-        ge=1, le=MAIOR_ID, description="Id da bebida, de GET /produtos", examples=[4]
+        ge=1, le=MAIOR_ID, strict=True, description="Id da bebida, de GET /produtos", examples=[4]
     )
-    acucar: int = Field(ge=0, le=3, description="Porções de açúcar, de 0 a 3 (5 g cada)")
+    acucar: int = Field(
+        ge=0, le=3, strict=True, description="Porções de açúcar, de 0 a 3 (5 g cada)"
+    )
 
 
 class PedidoResposta(BaseModel):
