@@ -1,10 +1,17 @@
-from datetime import date, datetime, time
-from sqlmodel import Session, select, func
+from datetime import datetime, time
 
-from app.produtos.models import Produto
+from sqlmodel import Session, func, select
+
 from app.pedidos.models import Pedido
+from app.produtos.models import Produto
 
-def buscar_bebidas_pedidas(sessao: Session, inicio: datetime, fim: datetime, status_ignorado: str) -> list[dict]:
+
+def buscar_bebidas_pedidas(
+    sessao: Session,
+    inicio: datetime,
+    fim: datetime,
+    status_ignorado: str,
+) -> list[dict]:
     faturamento = func.sum(Pedido.preco_centavos)
 
     consulta = (

@@ -1,5 +1,5 @@
+from datetime import date
 from decimal import Decimal
-from datetime import datetime, date
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -7,7 +7,6 @@ from pydantic import BaseModel
 from app.core.database import SessaoDep
 from app.core.dinheiro import centavos_para_reais
 from app.core.relogio import RelogioDep
-
 from app.operador.autenticacao import exigir_operador
 from app.relatorio import service
 
@@ -26,7 +25,12 @@ class RelatorioResposta(BaseModel):
     bebidas: list[BebidaRelatorio]
 
 @router.get("/relatorio", response_model=RelatorioResposta)
-def gerar_relatorio(inicio: date, fim: date, sessao: SessaoDep, relogio:RelogioDep) -> Relatorio:
+def gerar_relatorio(
+    inicio: date,
+    fim: date,
+    sessao: SessaoDep,
+    relogio:RelogioDep,
+) -> RelatorioResposta:
     relatorio = service.gerar_relatorio(sessao, relogio, inicio, fim)
     return RelatorioResposta(
         inicio=relatorio["inicio"],

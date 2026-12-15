@@ -1,5 +1,6 @@
 from app.core.erros import DadosInvalidos, NaoAutorizado, NaoEncontrado
 
+
 class PeriodoInvalido(DadosInvalidos):
     codigo = "PERIODO_INVALIDO"
 
