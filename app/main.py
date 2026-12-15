@@ -23,6 +23,7 @@ from app.pedidos.api import router as pedidos_router
 from app.produtos import models as _modelos_produtos  # noqa: F401
 from app.produtos.api import router as produtos_router
 from app.produtos.api import router_operador as produtos_operador_router
+from app.relatorio.api import router as relatorio_router
 
 
 @asynccontextmanager
@@ -49,6 +50,7 @@ app.include_router(operador_router)
 app.include_router(estoque_router)
 app.include_router(produtos_operador_router)
 app.include_router(maquina_operador_router)
+app.include_router(relatorio_router)
 
 
 @app.get("/", include_in_schema=False)
