@@ -1,7 +1,6 @@
 # Relatório de qualidade
 
-> **Números de 14/12/2026, antes do relatório de vendas (#11).** Todo o resto do enunciado já está
-> na `main`. Os números serão atualizados quando o relatório de vendas entrar.
+> **Números de 14/12/2026, com todo o enunciado implementado, inclusive o relatório de vendas.**
 
 ## 1. Ferramentas e como reproduzir
 
@@ -16,14 +15,14 @@ falha se ficar abaixo de **75%** (`fail_under`, o mínimo do enunciado).
 
 ## 2. Cobertura de testes
 
-**313 testes passando (159 de unidade e 154 de integração). Cobertura: 99% (746 de 753 instruções).**
+**327 testes passando (164 de unidade e 163 de integração). Cobertura: 99% (861 de 868 instruções).**
 
 | Módulo | Instruções | Cobertura | | Módulo | Instruções | Cobertura |
 |---|---:|---:|---|---|---:|---:|
-| `core` | 134 | 98% | | `estoque` | 96 | 100% |
-| `maquina` | 202 | 100% | | `operador` | 61 | 100% |
-| `pedidos` | 112 | 100% | | `main.py` | 41 | 90% |
-| `produtos` | 107 | 100% | | | | |
+| `core` | 134 | 98% | | `estoque` | 106 | 100% |
+| `maquina` | 204 | 100% | | `operador` | 66 | 100% |
+| `pedidos` | 128 | 100% | | `relatorio` | 62 | 100% |
+| `produtos` | 125 | 100% | | `main.py` | 43 | 91% |
 
 As 7 linhas não cobertas são a abertura do banco real (`core/database.py`) e a inicialização da
 API (`main.py`). Elas ficam de fora de propósito: os testes trocam o banco real por um SQLite em
@@ -55,6 +54,7 @@ Os casos de teste saem do enunciado, e não do código. Usamos dois critérios f
 | Alerta de estoque | **exatamente no alerta** ainda não é nível baixo; **uma unidade abaixo** é |
 | RN10 preço | **R$ 0,01** aceito; **0** e negativo recusados; 3 casas decimais recusadas |
 | RN11 token | **1 s antes** de completar 1 hora vale; **ao completar 1 hora** expira |
+| RN12 relatório | pedido no **primeiro instante do início** e no **último minuto do fim** entram; **1 minuto antes** e **o dia seguinte** ficam fora; cancelados ficam fora; início **igual** ao fim aceito e **depois** do fim responde 400; período sem vendas devolve relatório zerado |
 | Ids | **1 e 2⁶³ − 1** chegam à regra (404 se não existe); **0, -1 e 2⁶³** respondem 400 |
 
 Além disso, há três tipos de teste de cenário:
@@ -83,16 +83,16 @@ seção 6.
 
 ## 5. Métricas (radon)
 
-- **Complexidade ciclomática:** 147 blocos (funções, métodos e classes), **média 1,41 (nota A)**.
-  146 têm nota A (1 a 5) e 1 tem nota B: `popular_banco`, com 7. As mais complexas depois dela
+- **Complexidade ciclomática:** 155 blocos (funções, métodos e classes), **média 1,43 (nota A)**.
+  154 têm nota A (1 a 5) e 1 tem nota B: `popular_banco`, com 7. As mais complexas depois dela
   são `inserir_credito` (5), `verificar_pedido`, `verificar_estoque`,
-  `concluir_preparo_se_terminou` e `tratar_dados_invalidos` (4 cada).
+  `concluir_preparo_se_terminou`, `tratar_dados_invalidos` e o `gerar_relatorio` do service (4 cada).
 - **Índice de manutenibilidade** (0 a 100; quanto maior, mais fácil de manter): **todos os
   arquivos com nota A**. Os menores são `maquina/service.py` (54,2), `maquina/api.py` (54,9) e
   `produtos/service.py` (57,1), bem acima do limite da nota A (20). O `maquina/service.py` é o
   menor porque reúne todas as regras de estado da máquina; se crescer, a manutenção pode ir para um
   arquivo próprio.
-- **Tamanho:** 1.053 linhas de código (SLOC) em `app/`.
+- **Tamanho:** 1.164 linhas de código (SLOC) em `app/`.
 
 ## 6. Code smells e defeitos encontrados
 
@@ -106,6 +106,7 @@ seção 6.
 | Id a partir de 2⁶³ respondia 500 | revisão do PR #15 | **Corrigido:** o id é limitado na entrada, e o caso responde 400. |
 | `true`, `"10"` e `10.0` eram aceitos como inteiros | revisão do PR #16 | **Corrigido:** os inteiros do corpo passaram a ser estritos (`strict=True`). |
 | O Swagger anunciava 422 "Validation Error", mas a validação responde 400 | revisão do PR #16 | **Corrigido:** os erros são declarados por rota, e o 422 automático saiu do Swagger. |
+| O relatório de vendas respondia 404 para um período sem vendas, e os testes usavam um campo que o modelo não tem | revisão do PR #20 | **Corrigido:** o período sem vendas devolve o relatório zerado, e os testes usam os modelos reais. |
 
 Todo defeito corrigido ganhou um teste que falhava antes da correção. Outros smells comuns não
 apareceram: não há funções longas, a conversão entre reais e centavos fica num lugar só
@@ -114,7 +115,7 @@ apareceram: não há funções longas, a conversão entre reais e centavos fica 
 ## 7. Conclusão
 
 O código passa folgado nos critérios do enunciado: cobertura de 99% contra o mínimo de 75%,
-nenhum aviso do ruff com regras mais rígidas que as padrão, e complexidade média de 1,41. A divisão
+nenhum aviso do ruff com regras mais rígidas que as padrão, e complexidade média de 1,43. A divisão
 em camadas (rota → service → repository) ajuda nos três números, porque cada função faz uma coisa
 e pode ser testada sozinha. As revisões de PR acharam defeitos que a cobertura não mostra:
 concorrência, limites do banco e conversão de tipos. Por isso, os testes de valor-limite e de
