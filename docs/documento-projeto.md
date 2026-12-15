@@ -46,6 +46,7 @@ Cada módulo tem um `repository.py`:
 | `estoque` | `buscar_reservatorios`, `buscar_reservatorio`, `salvar_reservatorio` |
 | `operador` | `salvar_token`, `buscar_token` |
 | `pedidos` | `salvar_pedido`, `buscar_pedido` |
+| `relatorio` | `buscar_bebidas_pedidas` |
 
 Um exemplo real, em `app/maquina/service.py`, na função `inserir_credito`:
 
@@ -185,7 +186,7 @@ flowchart TB
     end
 
     subgraph relatorio [relatorio]
-        relatorio_api[api]:::futuro -.-> relatorio_service[service]:::futuro
+        relatorio_api[api] --> relatorio_service[service] --> relatorio_repo[repository]
     end
 
     subgraph core [core: usado por todos os módulos]
@@ -198,13 +199,10 @@ flowchart TB
     estoque_service --> maquina_service
 
     pedidos_service --> maquina_service & produtos_service & estoque_service
-    relatorio_service -.-> pedidos_service
     estoque_api & produtos_api & maquina_api --> autenticacao
-    relatorio_api -.-> autenticacao
+    relatorio_api --> autenticacao
 
-    produtos_repo & maquina_repo & operador_repo & estoque_repo & pedidos_repo --> banco
-
-    classDef futuro stroke-dasharray: 5 5
+    produtos_repo & maquina_repo & operador_repo & estoque_repo & pedidos_repo & relatorio_repo --> banco
 ```
 
 Como ler o diagrama:
@@ -216,6 +214,4 @@ Como ler o diagrama:
   - `pedidos.service` → `produtos.service` (preço e receita), `maquina.service` (estado e crédito) e `estoque.service` (conferir e baixar os ingredientes). O pedido primeiro confere tudo e só depois muda algo, num único commit.
   - `maquina` não depende de `pedidos`: a máquina guarda o horário em que o preparo termina e volta sozinha a PRONTA quando é consultada. Assim as setas não formam ciclo.
 - **`core`:** é usado por todos os módulos (a sessão, o relógio, os erros) e não depende de nenhum deles. Para o diagrama não ficar poluído, ele aparece sem setas, assim como o cliente HTTP, que chama todas as `api`.
-- **O que vai existir:**
-  - `relatorio.service` vai ler os pedidos pelo `pedidos.service`;
-  - a rota do relatório vai ser protegida por `exigir_operador`, como as outras rotas do operador já são.
+- **Exceção no relatório de vendas:** o `relatorio.repository` lê as tabelas `pedido` e `produto` direto, numa única consulta só de leitura, que agrupa por bebida e soma o faturamento do período (sem os cancelados). Passar pelos services de `pedidos` e `produtos` obrigaria a carregar todos os pedidos para somar em Python. Como a consulta não grava nada, a regra "cada módulo é dono das suas tabelas" continua valendo para tudo que altera dados. A rota é protegida por `exigir_operador`, como as outras do operador.
