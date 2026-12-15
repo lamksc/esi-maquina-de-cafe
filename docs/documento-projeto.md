@@ -46,6 +46,7 @@ Cada módulo tem um `repository.py`:
 | `estoque` | `buscar_reservatorios`, `salvar_reservatorio` |
 | `operador` | `salvar_token`, `buscar_token` |
 | `pedidos` | `salvar_pedido`, `buscar_pedido` |
+| `relatorio` | `buscar_bebidas_pedidas` |
 
 Um exemplo real, em `app/maquina/service.py`, na função `inserir_credito`:
 
@@ -174,7 +175,7 @@ flowchart TB
     end
 
     subgraph relatorio [relatorio]
-        relatorio_api[api]:::futuro -.-> relatorio_service[service]:::futuro
+        relatorio_api[api]--> relatorio_service[service] --> relatorio_repo[repository]
     end
 
     subgraph core [core: usado por todos os módulos]
@@ -186,8 +187,8 @@ flowchart TB
     produtos_service --> estoque_service
 
     pedidos_service --> maquina_service & produtos_service & estoque_service
-    relatorio_service -.-> pedidos_service
-    produtos_api & maquina_api & estoque_api & relatorio_api -.-> autenticacao
+    relatorio_repo --> banco
+    produtos_api & maquina_api & estoque_api & relatorio_api --> autenticacao
 
     produtos_repo & maquina_repo & operador_repo & estoque_repo & pedidos_repo --> banco
 
