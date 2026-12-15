@@ -131,7 +131,7 @@ O enunciado permite variar nomes e formatos, desde que estejam documentados. As 
   - `service.py`: aplica as regras de negócio;
   - `repository.py`: lê e grava no banco.
 
-  Cada módulo é dono das suas tabelas. Um módulo que precisa dos dados de outro chama o service desse outro módulo, nunca a tabela direto. O `app/core` guarda o que é de todos: configuração, banco, seed, relógio e erros.
+  Cada módulo é dono das suas tabelas. Um módulo que precisa dos dados de outro chama o service desse outro módulo, nunca a tabela direto. A exceção é o relatório de vendas, que só lê as tabelas de pedido e produto (veja o documento de projeto). O `app/core` guarda o que é de todos: configuração, banco, seed, relógio e erros.
 - **Dinheiro em centavos inteiros:** `float` tem erro de arredondamento (`0.1 + 0.2` dá `0.30000000000000004`). Por isso, banco e regras trabalham sempre com centavos, e a conversão para reais só acontece na entrada e na saída da API. Na entrada, o valor é lido como `Decimal` com até 2 casas.
 - **Erros padronizados:**
   - Os services levantam erros de negócio sem saber nada de HTTP.

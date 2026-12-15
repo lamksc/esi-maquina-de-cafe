@@ -160,7 +160,7 @@ Com tudo implementado, cada operação ficou com 1 a 3 linhas de conferência de
 
 ## 5. Diagrama de componentes
 
-Linhas cheias mostram dependências que já existem no código. Linhas tracejadas, e caixas tracejadas, mostram o que ainda vai ser implementado.
+Todas as dependências do diagrama já existem no código.
 
 ```mermaid
 flowchart TB
