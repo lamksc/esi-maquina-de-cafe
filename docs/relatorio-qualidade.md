@@ -1,9 +1,7 @@
 # Relatório de qualidade
 
-> **Versão parcial (13/12/2026).** Os números abaixo medem o código que já está na `main`: os
-> módulos `produtos`, `maquina` e `operador`, além do núcleo (`core`). Ainda faltam pedidos,
-> estoque, alteração de preço, manutenção, limpeza e relatório. **Todos os números serão
-> atualizados quando o código estiver completo.**
+> **Números de 14/12/2026, antes do relatório de vendas (#11).** Todo o resto do enunciado já está
+> na `main`. Os números serão atualizados quando o relatório de vendas entrar.
 
 ## 1. Ferramentas e como reproduzir
 
@@ -11,90 +9,113 @@
 |---|---|---|
 | pytest + pytest-cov | roda os testes e mede a cobertura | `py dev.py cov` |
 | ruff | análise estática (estilo, bugs prováveis, complexidade, nomes) | `py dev.py lint` |
-| radon | métricas de complexidade ciclomática e índice de manutenibilidade | `py dev.py metricas` |
+| radon | complexidade ciclomática, índice de manutenibilidade e tamanho | `py dev.py metricas` |
 
-As versões ficam fixas no `requirements.txt` e a configuração no `pyproject.toml`. O `dev.py`
-cria o ambiente virtual e instala as dependências sozinho. `py dev.py cov` mostra o resumo no
-terminal e gera o relatório navegável em `htmlcov/index.html`. A cobertura falha se ficar abaixo
-de **75%** (`fail_under`, o mínimo do enunciado).
+As versões ficam fixas no `requirements.txt` e a configuração, no `pyproject.toml`. A cobertura
+falha se ficar abaixo de **75%** (`fail_under`, o mínimo do enunciado).
 
 ## 2. Cobertura de testes
 
-**95 testes passando. Cobertura total: 98% (379 de 386 instruções).**
+**313 testes passando (159 de unidade e 154 de integração). Cobertura: 99% (746 de 753 instruções).**
 
-| Módulo | Instruções | Cobertas | Cobertura |
-|---|---:|---:|---:|
-| `core` (banco, erros, dinheiro, relógio, dados iniciais) | 100 | 95 | 95% |
-| `produtos` | 61 | 61 | 100% |
-| `maquina` | 86 | 86 | 100% |
-| `operador` | 66 | 66 | 100% |
-| `estoque` (só models, ainda sem API) | 25 | 25 | 100% |
-| `pedidos` (só models, ainda sem API) | 15 | 15 | 100% |
-| `main.py` | 33 | 29 | 88% |
+| Módulo | Instruções | Cobertura | | Módulo | Instruções | Cobertura |
+|---|---:|---:|---|---|---:|---:|
+| `core` | 134 | 98% | | `estoque` | 96 | 100% |
+| `maquina` | 202 | 100% | | `operador` | 61 | 100% |
+| `pedidos` | 112 | 100% | | `main.py` | 41 | 90% |
+| `produtos` | 107 | 100% | | | | |
 
-As 7 linhas não cobertas são de propósito: a abertura da sessão no banco real
-(`core/database.py`) e a inicialização da API (`main.py`, `lifespan`). Os testes trocam o banco
-real por um banco em memória, para que cada teste comece limpo e não dependa dos outros.
+As 7 linhas não cobertas são a abertura do banco real (`core/database.py`) e a inicialização da
+API (`main.py`). Elas ficam de fora de propósito: os testes trocam o banco real por um SQLite em
+memória, novo a cada teste, e o relógio real por um relógio falso que o teste adianta.
 
-## 3. Análise estática (ruff)
+- **Testes de unidade** (`tests/unit`) chamam os services direto e conferem as regras.
+- **Testes de integração** (`tests/integration`) fazem requisições HTTP de verdade à API, e
+  conferem o status, o corpo da resposta e o que ficou gravado no banco.
 
-Antes, o ruff usava só as regras padrão (`E4`, `E7`, `E9`, `F`: erros de sintaxe e nomes não
-usados). Ligamos mais grupos no `pyproject.toml`:
+## 3. Critérios de teste (caixa-preta)
 
-| Grupo | O que verifica |
+Os casos de teste saem do enunciado, e não do código. Usamos dois critérios funcionais:
+
+- **Partição de equivalência:** cada entrada é dividida em classes que a API deve tratar igual. Há
+  pelo menos um teste por classe válida e por classe inválida.
+- **Análise de valor-limite:** em toda regra com um limite, testamos o valor exato e o vizinho
+  do outro lado.
+
+| Regra | Classes e limites testados |
 |---|---|
-| `E`, `W` | estilo da PEP 8 (inclusive linhas com mais de 100 caracteres) |
-| `F` | erros comuns: imports e variáveis não usados, nomes indefinidos |
-| `I` | ordem dos imports |
-| `B` | bugs prováveis (flake8-bugbear), como argumento padrão mutável |
-| `SIM` | código que pode ser escrito de forma mais simples |
-| `C90` | complexidade ciclomática acima de 10 por função |
-| `N` | convenções de nomes da PEP 8 |
-| `UP` | sintaxe antiga que tem forma moderna no Python 3.12 |
+| RN01 crédito | os 6 valores aceitos; valores fora da lista (0; 0,25; 3; 50; -0,50); acumulado de **exatamente R$ 50,00** aceito e **R$ 50,50** recusado |
+| RN02 açúcar | **0 e 3** aceitos; **-1 e 4** recusados; tipos errados (`"2"`, `2.0`, `true`) recusados |
+| RN02 crédito × preço | crédito **igual ao preço** aceito; **um centavo abaixo** responde 402 |
+| RN02 estoque | estoque **exatamente igual** à receita aceito; **uma unidade a menos**, sem copo ou sem açúcar, recusado |
+| RN04 preparo | **1 s antes** do fim ainda está em preparo; **no instante do fim** está concluído |
+| RN07 limpeza | o **29º** preparo volta a PRONTA; o **30º** vai para AGUARDANDO_LIMPEZA |
+| RN08 manutenção | um caso para cada um dos 4 estados, ao entrar, sair e limpar |
+| RN09 reabastecer | até **exatamente a capacidade** aceito; uma unidade acima responde 422; 0 e negativo respondem 400 |
+| Alerta de estoque | **exatamente no alerta** ainda não é nível baixo; **uma unidade abaixo** é |
+| RN10 preço | **R$ 0,01** aceito; **0** e negativo recusados; 3 casas decimais recusadas |
+| RN11 token | **1 s antes** de completar 1 hora vale; **ao completar 1 hora** expira |
+| Ids | **1 e 2⁶³ − 1** chegam à regra (404 se não existe); **0, -1 e 2⁶³** respondem 400 |
 
-**Resultado:** ao ligar as regras, apareceram 2 avisos. Um foi corrigido e o outro foi
-desligado com justificativa (ver seção 5). Hoje: **0 avisos** (`All checks passed!`).
+Além disso, há três tipos de teste de cenário:
 
-## 4. Métricas (radon)
+- **Fluxo do enunciado:** `test_fluxo_completo_do_enunciado` refaz em sequência os exemplos 2 a
+  7 da seção 5. `test_estoque_depois_do_cappuccino_do_enunciado` confere os números do exemplo 9.
+- **Ciclo da limpeza obrigatória:** `test_ciclo_completo_da_limpeza_obrigatoria` percorre a RN07
+  inteira pelos endpoints.
+- **Concorrência:** os 9 testes de `tests/integration/test_concorrencia.py` disparam 8 requisições
+  ao mesmo tempo contra um SQLite em arquivo.
 
-**Complexidade ciclomática** (quantos caminhos diferentes a execução pode seguir numa função):
+## 4. Análise estática (ruff)
 
-- **72 blocos** analisados (funções, métodos e classes), **complexidade média 1,42 (nota A)**.
-- 71 blocos com nota A (1 a 5) e 1 com nota B (6 a 10). Nenhum C ou pior.
-- Funções mais complexas:
+Além das regras padrão, ligamos no `pyproject.toml` estes grupos:
 
-| Função | Arquivo | Complexidade |
-|---|---|---:|
-| `popular_banco` | `core/seed.py` | 7 (B) |
-| `inserir_credito` | `maquina/service.py` | 5 (A) |
-| `tratar_dados_invalidos` | `core/erros.py` | 4 (A) |
-| `status_http` | `core/erros.py` | 3 (A) |
-| `exigir_operador` | `operador/autenticacao.py` | 3 (A) |
+- `E` e `W`: estilo da PEP 8, com linhas de até 100 caracteres;
+- `I`: ordem dos imports;
+- `B`: bugs prováveis (flake8-bugbear);
+- `SIM`: código que dá para simplificar;
+- `C90`: complexidade acima de 10 por função;
+- `N`: nomes fora da PEP 8;
+- `UP`: sintaxe antiga do Python.
 
-**Índice de manutenibilidade** (0 a 100; quanto maior, mais fácil de manter): **todos os
-arquivos com nota A**. Os menores são `maquina/service.py` (65,5), `core/dinheiro.py` (66,8) e
-`produtos/service.py` (67,9), ainda bem acima do limite da nota A (20). Os demais ficam entre
-75 e 100.
+**Resultado: 0 avisos** (`All checks passed!`). Os avisos que apareceram no caminho estão na
+seção 6.
 
-**Tamanho:** 453 linhas de código-fonte (SLOC) em `app/`.
+## 5. Métricas (radon)
 
-## 5. Code smells encontrados e o que foi feito
+- **Complexidade ciclomática:** 147 blocos (funções, métodos e classes), **média 1,41 (nota A)**.
+  146 têm nota A (1 a 5) e 1 tem nota B: `popular_banco`, com 7. As mais complexas depois dela
+  são `inserir_credito` (5), `verificar_pedido`, `verificar_estoque`,
+  `concluir_preparo_se_terminou` e `tratar_dados_invalidos` (4 cada).
+- **Índice de manutenibilidade** (0 a 100; quanto maior, mais fácil de manter): **todos os
+  arquivos com nota A**. Os menores são `maquina/service.py` (54,2), `maquina/api.py` (54,9) e
+  `produtos/service.py` (57,1), bem acima do limite da nota A (20). O `maquina/service.py` é o
+  menor porque reúne todas as regras de estado da máquina; se crescer, a manutenção pode ir para um
+  arquivo próprio.
+- **Tamanho:** 1.053 linhas de código (SLOC) em `app/`.
 
-| Achado | Onde | Decisão |
+## 6. Code smells e defeitos encontrados
+
+| Achado | Como apareceu | O que foi feito |
 |---|---|---|
-| Linha com 103 caracteres (`E501`) | `core/seed.py` | **Corrigido:** a chamada foi quebrada em várias linhas. |
-| Exceção sem sufixo `Error` (`N818`) | `core/erros.py` (`ErroDeNegocio` e filhas) | **Regra desligada:** o código usa nomes em português, e o prefixo `Erro` já deixa claro que é uma exceção. |
-| Complexidade 7 (nota B) | `core/seed.py`, `popular_banco` | **Mantido:** são três blocos independentes ("se a tabela está vazia, preencha"), lidos de cima para baixo. Será reavaliado se crescer com os módulos que faltam. |
+| Linha com 103 caracteres (`E501`) em `core/seed.py` | ruff | **Corrigido:** a chamada foi quebrada em linhas. |
+| Exceção sem sufixo `Error` (`N818`) em `core/erros.py` | ruff | **Regra desligada:** os nomes são em português, e o prefixo `Erro` já diz que é exceção. |
+| Complexidade 7 (nota B) em `popular_banco` | radon | **Mantido:** são três blocos independentes, do tipo "se a tabela está vazia, preencha". |
+| A regra "30 preparos → AGUARDANDO_LIMPEZA" seria escrita duas vezes | revisão do código da manutenção | **Refatorado:** a conclusão do preparo e a saída da manutenção usam `estado_fora_da_manutencao`. |
+| Requisições simultâneas passavam umas por cima das outras: 8 créditos de R$ 5 viravam R$ 10, e vários pedidos eram aceitos com um crédito só | revisão do PR #15 | **Corrigido** com uma trava da leitura até o commit (`@uma_operacao_por_vez`). Os testes de concorrência falhavam antes da correção. |
+| Id a partir de 2⁶³ respondia 500 | revisão do PR #15 | **Corrigido:** o id é limitado na entrada, e o caso responde 400. |
+| `true`, `"10"` e `10.0` eram aceitos como inteiros | revisão do PR #16 | **Corrigido:** os inteiros do corpo passaram a ser estritos (`strict=True`). |
+| O Swagger anunciava 422 "Validation Error", mas a validação responde 400 | revisão do PR #16 | **Corrigido:** os erros são declarados por rota, e o 422 automático saiu do Swagger. |
 
-Os outros smells comuns que procuramos e não apareceram: funções longas, duplicação de lógica
-(a conversão entre reais e centavos inteiros fica num lugar só, `core/dinheiro.py`) e regra de
-negócio dentro das rotas (as rotas só chamam os services, sem acessar o banco direto).
+Todo defeito corrigido ganhou um teste que falhava antes da correção. Outros smells comuns não
+apareceram: não há funções longas, a conversão entre reais e centavos fica num lugar só
+(`core/dinheiro.py`), e as rotas não têm regra de negócio, só chamam os services.
 
-## 6. Conclusão
+## 7. Conclusão
 
-O código atual passa folgado nos critérios do enunciado: cobertura de 98% contra o mínimo de 75%,
-nenhum aviso do ruff com um conjunto de regras mais rígido que o padrão e complexidade média 1,42,
-com todas as funções em nota A ou B. A separação em camadas (rota → service → repository) ajuda
-nos três números: cada função faz uma coisa só e pode ser testada isolada. O risco é que os
-módulos que faltam (pedidos e manutenção, principalmente) têm mais regras e devem subir a
-complexidade; o `fail_under` e o limite `C90` de 10 vão avisar se a qualidade cair.
+O código passa folgado nos critérios do enunciado: cobertura de 99% contra o mínimo de 75%,
+nenhum aviso do ruff com regras mais rígidas que as padrão, e complexidade média de 1,41. A divisão
+em camadas (rota → service → repository) ajuda nos três números, porque cada função faz uma coisa
+e pode ser testada sozinha. As revisões de PR acharam defeitos que a cobertura não mostra:
+concorrência, limites do banco e conversão de tipos. Por isso, os testes de valor-limite e de
+concorrência ficaram como parte da suíte.
